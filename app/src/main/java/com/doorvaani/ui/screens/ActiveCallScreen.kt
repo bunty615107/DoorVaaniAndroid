@@ -51,6 +51,7 @@ import java.util.*
 @Composable
 fun ActiveCallScreen(
     number: String,
+    contactName: String? = null,
     callState: CallState,
     onEndCall: () -> Unit,
     // Now wired to VM for state machine + recording (hoisted)
@@ -59,6 +60,8 @@ fun ActiveCallScreen(
     onToggleHold: () -> Unit = {},
     onToggleRecord: () -> Unit = {},
     onToggleKeypad: () -> Unit = {},
+    onToggleBluetooth: () -> Unit = {},
+    onDtmf: (String) -> Unit = {},
     onAddCall: () -> Unit = {},
     onMerge: () -> Unit = {},
     // Live states from VM (replaces local-only vars)
@@ -66,6 +69,9 @@ fun ActiveCallScreen(
     isSpeaker: Boolean = false,
     isOnHold: Boolean = false,
     isRecording: Boolean = false,
+    isBluetooth: Boolean = false,
+    dtmfDigits: String = "",
+    conferenceLabel: String? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -86,6 +92,7 @@ fun ActiveCallScreen(
     val displayNumber = PhoneFormatter.format(number)
     val isActive = callState is CallState.Active
     val isEnded = callState is CallState.Ended
+    var showKeypad by remember { mutableStateOf(false) }
 
     val statusText = when (callState) {
         is CallState.Dialing -> stringResource(R.string.dialing)
@@ -136,7 +143,7 @@ fun ActiveCallScreen(
             )
 
             // Name / contact (for Marcus golden fidelity, show themed name when relevant; else formatted number)
-            val displayName = if (number.contains("555") || number.contains("123")) "Marcus Aurelius" else displayNumber
+            val displayName = contactName ?: displayNumber
             Text(
                 displayName,
                 style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
@@ -150,10 +157,17 @@ fun ActiveCallScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            if (!conferenceLabel.isNullOrBlank()) {
+                Text(conferenceLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
+            }
+            if (isBluetooth) {
+                Text(stringResource(R.string.bluetooth_connected), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
+
             Spacer(Modifier.height(8.dp))
 
             // Marcus quote area stub (theming + reflection; subtle, architectural)
-            if (displayName.contains("Marcus", ignoreCase = true) || true) {  // Always visible for demo / golden spirit
+            if (true) {
                 Text(
                     marcusQuote,
                     style = MaterialTheme.typography.bodySmall.copy(
@@ -215,7 +229,10 @@ fun ActiveCallScreen(
                     HexButton(
                         label = stringResource(R.string.bluetooth),
                         icon = Icons.Filled.Bluetooth,
-                        onClick = { HapticsHelper.toggle(haptic) },
+                        onClick = {
+                            HapticsHelper.toggle(haptic)
+                            onToggleBluetooth()
+                        },
                         isSangam = isSangam
                     )
                 }
@@ -266,6 +283,7 @@ fun ActiveCallScreen(
                         onClick = {
                             HapticsHelper.toggle(haptic)
                             onToggleKeypad()
+                            showKeypad = !showKeypad
                         },
                         isSangam = isSangam
                     )
@@ -296,6 +314,19 @@ fun ActiveCallScreen(
                         },
                         isSangam = isSangam
                     )
+                }
+            }
+
+            if (showKeypad) {
+                Spacer(Modifier.height(12.dp))
+                Text(dtmfDigits.ifBlank { stringResource(R.string.keypad) }, style = MaterialTheme.typography.titleMedium)
+                val dtmfKeys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
+                dtmfKeys.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { key ->
+                            TextButton(onClick = { onDtmf(key) }) { Text(key) }
+                        }
+                    }
                 }
             }
 

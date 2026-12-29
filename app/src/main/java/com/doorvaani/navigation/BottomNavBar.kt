@@ -38,7 +38,12 @@ fun DoorVaaniBottomNavBar(
         tonalElevation = 0.dp
     ) {
         DoorVaaniDestination.bottomNavDestinations.forEach { destination ->
-            val selected = currentDestination?.hierarchy?.any { it.route == destination.route } == true
+            val selected = when (destination) {
+                DoorVaaniDestination.DialPad -> DoorVaaniDestination.isDialPadRoute(currentDestination?.route)
+                DoorVaaniDestination.Home -> currentDestination?.route == DoorVaaniDestination.Home.route ||
+                    currentDestination?.route == DoorVaaniDestination.Recents.route
+                else -> currentDestination?.hierarchy?.any { it.route == destination.route } == true
+            }
 
             val icon: ImageVector
             val label: String

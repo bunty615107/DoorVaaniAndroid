@@ -19,6 +19,7 @@ import com.doorvaani.ui.components.PulseRing
 import com.doorvaani.ui.components.ShaderBackground
 import com.doorvaani.ui.theme.LocalDoorVaaniTheme
 import com.doorvaani.utils.HapticsHelper
+import com.doorvaani.utils.PhoneFormatter
 import androidx.compose.ui.platform.LocalHapticFeedback
 
 /**
@@ -113,7 +114,7 @@ fun IncomingCallScreen(
                 horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    number,
+                    PhoneFormatter.format(number),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

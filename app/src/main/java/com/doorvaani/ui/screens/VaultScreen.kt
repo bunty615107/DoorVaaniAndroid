@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doorvaani.R
+import com.doorvaani.domain.InsightGenerator
 import com.doorvaani.domain.model.RecordingSource
 import com.doorvaani.domain.model.SecurityLevel
 import com.doorvaani.domain.model.VaultRecord
@@ -74,13 +75,9 @@ fun VaultScreen(
 
     // Live list from encrypted-backed repo (re-get on recompose after call ends add records)
     // Phase 2 perf: LazyColumn + keys for scroll perf (120fps target per NFRs); derivedState for search to avoid full recomputes
-    val groupedRecords: Map<String, List<VaultRecord>> = remember(selectedSource, searchQuery) {
-        FakeVaultRepository.getDateGroupedRecords(context, selectedSource)
-            .mapValues { (_, records) ->
-                if (searchQuery.isBlank()) records
-                else records.filter { it.displayName.contains(searchQuery, ignoreCase = true) || (it.phone?.contains(searchQuery, ignoreCase = true) ?: false) }
-            }
-            .filterValues { it.isNotEmpty() }
+    val vaultRecords by FakeVaultRepository.records.collectAsState(initial = FakeVaultRepository.getAllRecords(context))
+    val groupedRecords: Map<String, List<VaultRecord>> = remember(selectedSource, searchQuery, vaultRecords) {
+        FakeVaultRepository.getDateGroupedRecords(context, selectedSource, searchQuery)
     }
 
     // For play feedback
@@ -146,7 +143,7 @@ fun VaultScreen(
                             TextButton(onClick = {
                                 HapticsHelper.actionConfirm(haptic)
                                 val sample = VaultRecord("demo", "Guru Ji", "+91 98765 43210", System.currentTimeMillis(), 492, com.doorvaani.domain.model.CallDirection.OUTGOING, SecurityLevel.Secure, RecordingSource.Internal, "", aiInsight = null)
-                                lastPlayMessage = generatePremiumInsight(sample)
+                                lastPlayMessage = InsightGenerator.generate(sample)
                             }) {
                                 Text(stringResource(R.string.generate_insight), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                             }
@@ -248,7 +245,10 @@ fun VaultScreen(
                                 Toast.makeText(context, "Play: ${record.displayName} (biometric stub)", Toast.LENGTH_SHORT).show()
                             },
                             onAiInsight = { r ->
-                                lastPlayMessage = generatePremiumInsight(r)
+                                lastPlayMessage = InsightGenerator.generate(r)
+                            },
+                            onDelete = {
+                                FakeVaultRepository.deleteRecord(record.id, context)
                             },
                             premiumAiEnabled = premiumAiEnabled
                         )
@@ -336,8 +336,7 @@ fun VaultScreen(
                         Button(
                             onClick = {
                                 val records = FakeVaultRepository.getAllRecords(context)
-                                val insightSample = if (records.isNotEmpty()) generatePremiumInsight(records.first()) else "No records"
-                                val result = "Journal exported: ${records.size} entries + AI insights (stub). Bundle: ${insightSample.take(100)}... + mantras. Ready for external apps."
+                                val result = FakeVaultRepository.exportJournal(context)
                                 lastPlayMessage = result
                                 Toast.makeText(context, "Journal export initiated", Toast.LENGTH_SHORT).show()
                             },
@@ -372,23 +371,13 @@ fun VaultScreen(
  * No network, uses record data for theme/mantra suggestion (future: real small model or rules from Vedic/Stoic corpus).
  * Called from teaser and per-record buttons. Respects "premium" positioning (toggle in Settings).
  */
-private fun generatePremiumInsight(record: VaultRecord): String {
-    val theme = if (record.securityLevel == SecurityLevel.Secure) "Spiritual guidance and deep presence" else "Practical daily connection"
-    val mantra = if (record.displayName.contains("Guru", ignoreCase = true) || record.displayName.contains("Ji", ignoreCase = true) || record.displayName.contains("Temple", ignoreCase = true)) {
-        "ॐ शान्ति — Be the calm in the call."
-    } else {
-        "The impediment to action advances action. What stands in the way becomes the way."
-    }
-    val durNote = if (record.durationSeconds > 300) "Extended exchange — prioritize reflection." else "Brief but purposeful contact."
-    return "Premium AI (local stub): $theme. $durNote Suggested mantra: $mantra (for ${record.displayName})"
-}
-
 @Composable
 private fun VaultRecordCard(
     record: VaultRecord,
     isSangam: Boolean,
     onPlay: () -> Unit,
     onAiInsight: (VaultRecord) -> Unit = {},
+    onDelete: () -> Unit = {},
     premiumAiEnabled: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -491,6 +480,13 @@ private fun VaultRecordCard(
                 Spacer(Modifier.height(4.dp))
 
                 // Play button (filled round primary-container per golden)
+                Row {
+                IconButton(
+                    onClick = onDelete,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_recording), tint = MaterialTheme.colorScheme.error)
+                }
                 IconButton(
                     onClick = onPlay,
                     modifier = Modifier.size(36.dp)
@@ -509,6 +505,7 @@ private fun VaultRecordCard(
                             )
                         }
                     }
+                }
                 }
 
                 // Phase 2 transcription summary if present (on-device STT hook)

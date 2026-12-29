@@ -90,6 +90,15 @@ class PermissionHelper(
         launcher.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
     }
 
+    fun requestContactsPermission(onResult: (Boolean) -> Unit) {
+        if (hasContactsPermission()) {
+            onResult(true)
+            return
+        }
+        setPending(onResult)
+        launcher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+    }
+
     /**
      * Audio routing + recording notes (for Agent D telephony):
      * - Call controls (Mute/Speaker/Bluetooth/Hold/Record) in ActiveCallScreen + CallViewModel use these.

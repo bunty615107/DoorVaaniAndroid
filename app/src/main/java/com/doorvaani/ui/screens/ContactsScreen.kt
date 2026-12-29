@@ -48,6 +48,7 @@ fun ContactsScreen(
     onCallContact: (Contact) -> Unit,
     onMessageContact: (Contact) -> Unit,
     onOpenDetail: (String) -> Unit = {},
+    onAddContact: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -55,8 +56,15 @@ fun ContactsScreen(
     val permissionHelper = rememberPermissionHelper()
     var searchQuery by remember { mutableStateOf("") }
 
-    val contacts = remember(searchQuery, context) {
+    val storedContacts by FakeContactRepository.contacts.collectAsState(initial = FakeContactRepository.getAllContacts())
+    val contacts = remember(searchQuery, context, storedContacts) {
         FakeContactRepository.searchContacts(searchQuery, context)
+    }
+
+    LaunchedEffect(Unit) {
+        if (!permissionHelper.hasContactsPermission()) {
+            permissionHelper.requestContactsPermission { }
+        }
     }
 
     val primary = MaterialTheme.colorScheme.primary
@@ -75,12 +83,19 @@ fun ContactsScreen(
                 .padding(top = 12.dp, bottom = 80.dp) // space for bottom nav
         ) {
             // Header
-            Text(stringResource(R.string.contacts_title), style = MaterialTheme.typography.displayLarge.copy(fontSize = 28.sp), color = primary)
-            Text(
-                stringResource(R.string.contacts_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = onSurfaceVariant
-            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.contacts_title), style = MaterialTheme.typography.displayLarge.copy(fontSize = 28.sp), color = primary)
+                    Text(
+                        stringResource(R.string.contacts_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = onSurfaceVariant
+                    )
+                }
+                TextButton(onClick = onAddContact) {
+                    Text(stringResource(R.string.add_contact_title), color = primary)
+                }
+            }
             Spacer(Modifier.height(16.dp))
 
             // Search (matches golden recessed + filter)
@@ -130,6 +145,8 @@ fun ContactsScreen(
                         contact = contact,
                         onCall = {
                             // Production real call + permission at screen scope (has context + helper)
+                            HapticsHelper.actionConfirm(haptic)
+                            onCallContact(contact)
                             permissionHelper.requestCallPermission { granted ->
                                 if (granted) {
                                     try {
@@ -139,8 +156,6 @@ fun ContactsScreen(
                                         context.startActivity(intent)
                                     } catch (_: Exception) {}
                                 }
-                                HapticsHelper.actionConfirm(haptic)
-                                onCallContact(contact)
                             }
                         },
                         onMessage = {

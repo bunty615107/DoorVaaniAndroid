@@ -3,6 +3,8 @@ package com.doorvaani.ui.screens
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,6 +15,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.doorvaani.R
+import com.doorvaani.domain.SpamClassifier
+import com.doorvaani.domain.repository.FakeBlockedNumberRepository
+import com.doorvaani.domain.repository.FakeContactRepository
 import com.doorvaani.ui.components.ArchitecturalCard
 import com.doorvaani.ui.components.ShaderBackground
 import com.doorvaani.ui.theme.LocalDoorVaaniTheme
@@ -31,18 +36,24 @@ import com.doorvaani.ui.theme.LocalDoorVaaniTheme
 @Composable
 fun ShieldScreen(
     federationEnabled: Boolean = false,
+    enhancedProtectionEnabled: Boolean = true,
     onToggleFederation: (Boolean) -> Unit = {},
+    onToggleEnhanced: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isSangam = LocalDoorVaaniTheme.current == "Sangam"
-    var enhanced by remember { mutableStateOf(true) }
+    var enhanced by remember { mutableStateOf(enhancedProtectionEnabled) }
     // Local demo for federation (real source of truth lives in Settings prefs + homeViewModel)
     var localFederation by remember { mutableStateOf(federationEnabled) }
     // Phase 3: community contribution count (increases on federation actions for demo reactivity)
     var communityReports by remember { mutableStateOf(if (federationEnabled) 24 else 0) }
+    val blocked by FakeBlockedNumberRepository.blocked.collectAsState(initial = FakeBlockedNumberRepository.getAll())
+    var showReport by remember { mutableStateOf(false) }
+    var reportNumber by remember { mutableStateOf("") }
+    var lookupNumber by remember { mutableStateOf("") }
+    var lookupResult by remember { mutableStateOf<String?>(null) }
 
-    // Animated needle position (0.0 low green -> 1.0 high red, "Elevated" ~0.55)
-    val targetThreat by remember { mutableStateOf(0.55f) }
+    val targetThreat = SpamClassifier.threatLevel(blocked.size, communityReports)
     val animatedThreat by animateFloatAsState(
         targetValue = targetThreat,
         animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
@@ -55,6 +66,7 @@ fun ShieldScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -107,7 +119,7 @@ fun ShieldScreen(
                     drawCircle(color = Color.Red, radius = 8.dp.toPx(), center = needleEnd)
                 }
 
-                val threatLabel = if (animatedThreat > 0.7f) "High" else if (animatedThreat > 0.4f) "Elevated" else "Low"
+                val threatLabel = SpamClassifier.threatLabel(animatedThreat)
                 Text("$threatLabel • 30-day trend: ↓ 12%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
@@ -120,7 +132,10 @@ fun ShieldScreen(
                         Text(stringResource(R.string.enhanced_protection), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.enhanced_protection_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Switch(checked = enhanced, onCheckedChange = { enhanced = it })
+                    Switch(checked = enhanced, onCheckedChange = {
+                        enhanced = it
+                        onToggleEnhanced(it)
+                    })
                 }
             }
 
@@ -129,11 +144,35 @@ fun ShieldScreen(
             ArchitecturalCard(modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.recently_blocked), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(8.dp))
-                Text("• +91 98765...  Telemarketing", style = MaterialTheme.typography.bodySmall)
-                Text("• +1 (555) 123...  Fraud Alert", style = MaterialTheme.typography.bodySmall)
-                Text("• Unknown  Survey", style = MaterialTheme.typography.bodySmall)
+                blocked.forEach { entry ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("• ${entry.phone}  ${entry.label}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { FakeBlockedNumberRepository.unblock(entry.phone) }) {
+                            Text(stringResource(R.string.unblock))
+                        }
+                    }
+                }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { /* Report flow stub per goldens */ }) {
+                OutlinedTextField(
+                    value = lookupNumber,
+                    onValueChange = { lookupNumber = it },
+                    label = { Text(stringResource(R.string.lookup_number)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = {
+                    val verdict = SpamClassifier.classify(
+                        number = lookupNumber,
+                        blockedNumbers = blocked.map { it.phone }.toSet(),
+                        knownContact = FakeContactRepository.findByPhone(lookupNumber) != null,
+                        enhancedProtection = enhanced
+                    )
+                    lookupResult = "${if (verdict.blocked) "Blocked" else "Allowed"} • ${verdict.reason}"
+                }) { Text(stringResource(R.string.check_number)) }
+                lookupResult?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { showReport = true }) {
                     Text(stringResource(R.string.report_new_spam))
                 }
             }
@@ -186,5 +225,32 @@ fun ShieldScreen(
             Spacer(Modifier.height(8.dp))
             Text(stringResource(R.string.phase_3_scale), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
         }
+    }
+
+    if (showReport) {
+        AlertDialog(
+            onDismissRequest = { showReport = false },
+            title = { Text(stringResource(R.string.report_new_spam)) },
+            text = {
+                OutlinedTextField(
+                    value = reportNumber,
+                    onValueChange = { reportNumber = it },
+                    label = { Text(stringResource(R.string.mobile)) },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (reportNumber.isNotBlank()) {
+                        FakeBlockedNumberRepository.report(reportNumber)
+                    }
+                    reportNumber = ""
+                    showReport = false
+                }) { Text(stringResource(R.string.report_new_spam)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReport = false }) { Text(stringResource(R.string.cancel)) }
+            }
+        )
     }
 }

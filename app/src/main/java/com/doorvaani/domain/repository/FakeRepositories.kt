@@ -1,100 +1,161 @@
 package com.doorvaani.domain.repository
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
+import com.doorvaani.domain.CallLogFormatter
 import com.doorvaani.domain.model.*
 import com.doorvaani.platform.EncryptedVaultStore
+import com.doorvaani.utils.PhoneNumbers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlin.random.Random
+import java.util.UUID
 
 /**
- * Fake in-memory repositories for Phase 0.
- * Matches LLD data models + goldens sample data (Guru Ji, Temple Trust, Aravind persona).
- * Real impl (Contacts provider + encrypted Vault) for Phase 1+.
- * Singletons for simplicity (or inject in future).
- *
- * Vault: now uses EncryptedVaultStore (AES-256 Keystore) stub per Agent C + PRD.
- * F's QA: "real encrypted storage" addressed here (Phase 1 foundation).
+ * In-memory + device-backed repositories for the DoorVaani prototype.
+ * Contacts merge local seeds with the device address book when permission is granted.
+ * Recents, preferences, vault, and blocked numbers are observable.
  */
 object FakeContactRepository {
-    private val _contacts = mutableListOf(
-        Contact("c1", "Guru Ji", "+91 98765 43210", "Spiritual Guide", "G", 1),
-        Contact("c2", "Temple Trust", "+91 22 1234 5678", "Community Temple", "T", 2),
+    private val seedContacts = listOf(
+        Contact("c1", "Guru Ji", "+91 98765 43210", "Spiritual Guide", "G", 1, notes = "Prefers morning calls.", isFavorite = true, savedMantra = "Om Shanti"),
+        Contact("c2", "Temple Trust", "+91 22 1234 5678", "Community Temple", "T", 2, isFavorite = true, savedMantra = "Lokah Samastah Sukhino Bhavantu"),
         Contact("c3", "Aravind Sharma", "+91 99887 76655", "Vedic Astrologer", "A", 0),
         Contact("c4", "Meera Patel", "+91 98712 34567", "Yoga Instructor", "M", 3),
         Contact("c5", "Rajiv Desai", "+91 98123 45678", "Family Priest", "R", 4),
         Contact("c6", "Sanya Gupta", "+91 99000 11223", "Meditation Guide", "S", 5)
     )
 
-    fun getAllContacts(): List<Contact> = _contacts.toList()
+    private val _contacts = MutableStateFlow(seedContacts)
+    val contacts: Flow<List<Contact>> = _contacts.asStateFlow()
+
+    fun getAllContacts(): List<Contact> = _contacts.value.toList()
+
+    fun getById(id: String): Contact? = _contacts.value.firstOrNull { it.id == id }
+
+    fun findByPhone(phone: String): Contact? =
+        _contacts.value.firstOrNull { PhoneNumbers.matches(it.phone, phone) }
 
     fun searchContacts(query: String, context: Context? = null): List<Contact> {
-        // Production: if we have context and READ_CONTACTS, load real device contacts (merged with seeds)
-        val realContacts = if (context != null) {
-            try {
-                val real = mutableListOf<Contact>()
-                val cursor = context.contentResolver.query(
-                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                    arrayOf(
-                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-                        ContactsContract.CommonDataKinds.Phone.NUMBER
-                    ),
-                    null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
-                )
-                cursor?.use {
-                    val nameIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-                    val numIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                    while (it.moveToNext()) {
-                        val name = it.getString(nameIdx) ?: "Unknown"
-                        val phone = it.getString(numIdx) ?: ""
-                        if (phone.isNotBlank()) {
-                            real += Contact(
-                                id = "real_${real.size}",
-                                name = name,
-                                phone = phone,
-                                role = "Contact",
-                                avatarInitial = name.take(1).uppercase(),
-                                avatarColorSeed = real.size % 6
-                            )
-                        }
+        val realContacts = loadDeviceContacts(context)
+        val merged = mergeContacts(_contacts.value, realContacts)
+        if (query.isBlank()) return merged
+        val q = query.trim().lowercase()
+        val digits = PhoneNumbers.digitsOnly(query)
+        val t9 = PhoneNumbers.t9Digits(query)
+        return merged.filter { contact ->
+            contact.name.lowercase().contains(q) ||
+                contact.role.lowercase().contains(q) ||
+                contact.notes.lowercase().contains(q) ||
+                contact.phone.contains(query) ||
+                (digits.isNotBlank() && PhoneNumbers.digitsOnly(contact.phone).contains(digits)) ||
+                (t9.length >= 2 && PhoneNumbers.t9Digits(contact.name).contains(t9))
+        }
+    }
+
+    fun addContact(name: String, phone: String, role: String = "", notes: String = ""): Contact {
+        val trimmedName = name.trim().ifBlank { "Unknown" }
+        val contact = Contact(
+            id = "c_${UUID.randomUUID().toString().take(8)}",
+            name = trimmedName,
+            phone = phone.trim(),
+            role = role.trim().ifBlank { "Contact" },
+            avatarInitial = trimmedName.take(1).uppercase(),
+            avatarColorSeed = _contacts.value.size % 6,
+            notes = notes.trim()
+        )
+        _contacts.value = _contacts.value + contact
+        return contact
+    }
+
+    fun updateContact(updated: Contact) {
+        _contacts.value = _contacts.value.map { if (it.id == updated.id) updated else it }
+    }
+
+    fun toggleFavorite(id: String) {
+        _contacts.value = _contacts.value.map {
+            if (it.id == id) it.copy(isFavorite = !it.isFavorite) else it
+        }
+    }
+
+    fun favorites(): List<Contact> = _contacts.value.filter { it.isFavorite }
+
+    fun resetForTesting() {
+        _contacts.value = seedContacts
+    }
+
+    private fun mergeContacts(local: List<Contact>, device: List<Contact>): List<Contact> {
+        if (device.isEmpty()) return local
+        val extras = device.filter { deviceContact ->
+            local.none { PhoneNumbers.matches(it.phone, deviceContact.phone) }
+        }
+        return local + extras
+    }
+
+    private fun loadDeviceContacts(context: Context?): List<Contact> {
+        if (context == null) return emptyList()
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return emptyList()
+        return try {
+            val real = mutableListOf<Contact>()
+            val cursor = context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER
+                ),
+                null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            )
+            cursor?.use {
+                val nameIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (it.moveToNext()) {
+                    val name = it.getString(nameIdx) ?: "Unknown"
+                    val phone = it.getString(numIdx) ?: ""
+                    if (phone.isNotBlank()) {
+                        real += Contact(
+                            id = "real_${PhoneNumbers.digitsOnly(phone).ifBlank { real.size.toString() }}",
+                            name = name,
+                            phone = phone,
+                            role = "Contact",
+                            avatarInitial = name.take(1).uppercase().ifBlank { "?" },
+                            avatarColorSeed = real.size % 6
+                        )
                     }
                 }
-                real
-            } catch (_: Exception) { emptyList() }
-        } else emptyList()
-
-        val base = if (realContacts.isNotEmpty()) realContacts else _contacts
-
-        if (query.isBlank()) return base
-        val q = query.lowercase()
-        return base.filter {
-            it.name.lowercase().contains(q) || it.role.lowercase().contains(q) || it.phone.contains(q)
+            }
+            real
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 }
 
 object FakeRecentsRepository {
-    private val baseTime = System.currentTimeMillis()
+    private val seedTime = System.currentTimeMillis()
 
-    private val _recents = mutableListOf(
+    private val seedRecents = listOf(
         RecentCall(
             id = "r1",
-            contact = Contact("c1", "Guru Ji", "+91 98765 43210", "Spiritual Guide"),
+            contact = FakeContactRepository.getById("c1"),
             displayName = "Guru Ji",
             phone = "+91 98765 43210",
-            timestamp = baseTime - (1000 * 60 * 30), // ~30m ago
+            timestamp = seedTime - (1000 * 60 * 30),
             durationSeconds = 480,
             direction = CallDirection.OUTGOING,
             status = CallStatus.COMPLETED
         ),
         RecentCall(
             id = "r2",
-            contact = Contact("c2", "Temple Trust", "+91 22 1234 5678", "Community Temple"),
+            contact = FakeContactRepository.getById("c2"),
             displayName = "Temple Trust",
             phone = "+91 22 1234 5678",
-            timestamp = baseTime - (1000 * 60 * 60 * 20), // yesterday-ish
+            timestamp = seedTime - (1000 * 60 * 60 * 20),
             durationSeconds = 0,
             direction = CallDirection.MISSED,
             status = CallStatus.MISSED
@@ -104,68 +165,170 @@ object FakeRecentsRepository {
             contact = null,
             displayName = "Unknown Number",
             phone = "+91 91234 56789",
-            timestamp = baseTime - (1000 * 60 * 60 * 3),
+            timestamp = seedTime - (1000 * 60 * 60 * 3),
             durationSeconds = 12,
             direction = CallDirection.INCOMING,
             status = CallStatus.COMPLETED
         )
     )
 
-    fun getRecentCalls(limit: Int = 10): List<RecentCall> = _recents.take(limit)
+    private val _recents = MutableStateFlow(seedRecents)
+    val recents: Flow<List<RecentCall>> = _recents.asStateFlow()
 
-    fun getWeeklyFlowCount(): Int = 42 // matches golden "Weekly Flow 42"
+    fun getRecentCalls(limit: Int = 10, filter: RecentsFilter = RecentsFilter.ALL): List<RecentCall> {
+        return _recents.value
+            .sortedByDescending { it.timestamp }
+            .filter { matchesFilter(it, filter) }
+            .take(limit)
+    }
+
+    fun addCall(
+        phone: String,
+        durationSeconds: Int,
+        direction: CallDirection,
+        status: CallStatus = if (direction == CallDirection.MISSED) CallStatus.MISSED else CallStatus.COMPLETED
+    ): RecentCall {
+        val contact = FakeContactRepository.findByPhone(phone)
+        val recent = RecentCall(
+            id = "r_${UUID.randomUUID().toString().take(8)}",
+            contact = contact,
+            displayName = contact?.name ?: phone,
+            phone = phone,
+            timestamp = System.currentTimeMillis(),
+            durationSeconds = durationSeconds,
+            direction = direction,
+            status = status
+        )
+        _recents.value = listOf(recent) + _recents.value
+        return recent
+    }
+
+    fun getWeeklyFlowCount(now: Long = System.currentTimeMillis()): Int {
+        val weekAgo = now - (7L * 24 * 60 * 60 * 1000)
+        return _recents.value.count {
+            it.timestamp >= weekAgo && it.status == CallStatus.COMPLETED && it.durationSeconds > 0
+        }
+    }
+
+    fun resetForTesting() {
+        _recents.value = seedRecents
+    }
+
+    private fun matchesFilter(call: RecentCall, filter: RecentsFilter): Boolean = when (filter) {
+        RecentsFilter.ALL -> true
+        RecentsFilter.MISSED -> call.direction == CallDirection.MISSED || call.status == CallStatus.MISSED
+        RecentsFilter.INCOMING -> call.direction == CallDirection.INCOMING
+        RecentsFilter.OUTGOING -> call.direction == CallDirection.OUTGOING
+    }
 }
 
 object FakePreferencesRepository {
-    private val _prefs = MutableStateFlow(
-        UserPreferences(
-            themeIsSangam = false,
-            dharmaModeEnabled = false,
-            vastuDialingEnabled = true,
-            autoRecordTrusted = false,
-            // Phase 3 defaults (opt-in, off by default for privacy)
-            cloudSyncEnabled = false,
-            communityFederationEnabled = false,
-            premiumAiEnabled = false
-        )
-    )
+    private const val PREFS_NAME = "doorvaani_user_prefs"
+    private var appContext: Context? = null
 
+    private val defaults = UserPreferences()
+    private val _prefs = MutableStateFlow(defaults)
     val preferences: Flow<UserPreferences> = _prefs.asStateFlow()
+
+    fun init(context: Context) {
+        appContext = context.applicationContext
+        val stored = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        _prefs.value = UserPreferences(
+            themeIsSangam = stored.getBoolean("themeIsSangam", defaults.themeIsSangam),
+            dharmaModeEnabled = stored.getBoolean("dharmaModeEnabled", defaults.dharmaModeEnabled),
+            vastuDialingEnabled = stored.getBoolean("vastuDialingEnabled", defaults.vastuDialingEnabled),
+            autoRecordTrusted = stored.getBoolean("autoRecordTrusted", defaults.autoRecordTrusted),
+            cloudSyncEnabled = stored.getBoolean("cloudSyncEnabled", defaults.cloudSyncEnabled),
+            communityFederationEnabled = stored.getBoolean("communityFederationEnabled", defaults.communityFederationEnabled),
+            premiumAiEnabled = stored.getBoolean("premiumAiEnabled", defaults.premiumAiEnabled),
+            enhancedProtectionEnabled = stored.getBoolean("enhancedProtectionEnabled", defaults.enhancedProtectionEnabled),
+            displayName = stored.getString("displayName", defaults.displayName) ?: defaults.displayName
+        )
+    }
+
+    fun current(): UserPreferences = _prefs.value
 
     fun update(block: (UserPreferences) -> UserPreferences) {
         _prefs.value = block(_prefs.value)
+        persist(_prefs.value)
     }
 
-    // Simple toggle helpers (used by Home focus cards + Settings Phase 3)
     fun toggleDharmaMode() = update { it.copy(dharmaModeEnabled = !it.dharmaModeEnabled) }
     fun toggleVastuDialing() = update { it.copy(vastuDialingEnabled = !it.vastuDialingEnabled) }
     fun setThemeSangam(isSangam: Boolean) = update { it.copy(themeIsSangam = isSangam) }
-
-    // Phase 3
+    fun setDharmaMode(enabled: Boolean) = update { it.copy(dharmaModeEnabled = enabled) }
+    fun setVastuDialing(enabled: Boolean) = update { it.copy(vastuDialingEnabled = enabled) }
     fun toggleCloudSync() = update { it.copy(cloudSyncEnabled = !it.cloudSyncEnabled) }
     fun toggleCommunityFederation() = update { it.copy(communityFederationEnabled = !it.communityFederationEnabled) }
     fun togglePremiumAi() = update { it.copy(premiumAiEnabled = !it.premiumAiEnabled) }
+    fun toggleAutoRecordTrusted() = update { it.copy(autoRecordTrusted = !it.autoRecordTrusted) }
+    fun setEnhancedProtection(enabled: Boolean) = update { it.copy(enhancedProtectionEnabled = enabled) }
+    fun setDisplayName(name: String) = update { it.copy(displayName = name.trim().ifBlank { defaults.displayName }) }
+
+    fun resetForTesting() {
+        appContext = null
+        _prefs.value = defaults
+    }
+
+    private fun persist(prefs: UserPreferences) {
+        val ctx = appContext ?: return
+        ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            .putBoolean("themeIsSangam", prefs.themeIsSangam)
+            .putBoolean("dharmaModeEnabled", prefs.dharmaModeEnabled)
+            .putBoolean("vastuDialingEnabled", prefs.vastuDialingEnabled)
+            .putBoolean("autoRecordTrusted", prefs.autoRecordTrusted)
+            .putBoolean("cloudSyncEnabled", prefs.cloudSyncEnabled)
+            .putBoolean("communityFederationEnabled", prefs.communityFederationEnabled)
+            .putBoolean("premiumAiEnabled", prefs.premiumAiEnabled)
+            .putBoolean("enhancedProtectionEnabled", prefs.enhancedProtectionEnabled)
+            .putString("displayName", prefs.displayName)
+            .apply()
+    }
+}
+
+object FakeBlockedNumberRepository {
+    private val seed = listOf(
+        BlockedNumber("+91 98765 00000", "Telemarketing"),
+        BlockedNumber("+1 555 123 0000", "Fraud Alert"),
+        BlockedNumber("Unknown", "Survey")
+    )
+    private val _blocked = MutableStateFlow(seed)
+    val blocked: Flow<List<BlockedNumber>> = _blocked.asStateFlow()
+
+    fun getAll(): List<BlockedNumber> = _blocked.value
+
+    fun isBlocked(phone: String): Boolean =
+        _blocked.value.any { PhoneNumbers.matches(it.phone, phone) || it.phone.equals(phone, ignoreCase = true) }
+
+    fun report(phone: String, label: String = "Reported spam"): BlockedNumber {
+        val entry = BlockedNumber(phone.trim(), label.trim().ifBlank { "Reported spam" })
+        _blocked.value = listOf(entry) + _blocked.value.filterNot { PhoneNumbers.matches(it.phone, phone) }
+        return entry
+    }
+
+    fun unblock(phone: String) {
+        _blocked.value = _blocked.value.filterNot { PhoneNumbers.matches(it.phone, phone) || it.phone == phone }
+    }
+
+    fun resetForTesting() {
+        _blocked.value = seed
+    }
 }
 
 /**
- * FakeVaultRepository for Archive / Knowledge Vault (Phase 1 foundation).
- * 
- * - Uses EncryptedVaultStore for local-first AES-256 + Keystore key (no plaintext on disk).
- * - Date-grouped lists, security badges (Secure/Standard), Internal/External source filters.
- * - Samples seeded from goldens + current stub (Guru Ji Secure Internal, Temple Trust Standard External).
- * - addVaultRecord: encrypts stub recording + metadata index on "call end".
- * - Playback returns decrypted stub content (in-mem only).
- * - Backup/restore stubs: exportEncryptedBundle + restoreFromBundle (manifest verified in stub).
- *
- * Directly addresses F QA gaps (real encrypted storage, date groups, badges matching call_recording_center* goldens, call-end integration).
- * Per exact goldens: call_recording_center_archive_vault/code.html (date headers, lock/verified_user badges, shield filters, play), backup_restore* (encrypted actions + SECURE&VERIFIED).
- * PRD §5, §9, §11: "secure local-first encrypted storage", "date-grouped list view with ... security badge (Secure/Standard), ... Internal/External filters", "encrypted export bundles + manifest".
- * Agent C charter: Recording coordinator on end, strict privacy.
+ * Vault repository backed by EncryptedVaultStore when a Context is available.
  */
 object FakeVaultRepository {
     private var appContext: Context? = null
     private val _records = mutableListOf<VaultRecord>()
+    private val _recordsFlow = MutableStateFlow<List<VaultRecord>>(emptyList())
+    val records: Flow<List<VaultRecord>> = _recordsFlow.asStateFlow()
     private var initialized = false
+    private var lastBackup: List<VaultRecord> = emptyList()
+
+    private fun publish() {
+        _recordsFlow.value = _records.toList().sortedByDescending { it.timestamp }
+    }
 
     private fun ensureInit(context: Context? = null) {
         if (context != null) appContext = context.applicationContext
@@ -173,17 +336,16 @@ object FakeVaultRepository {
         initialized = true
 
         val ctx = appContext
-        // Load persisted (decrypted) if any
         if (ctx != null) {
             val loaded = EncryptedVaultStore.loadEncryptedIndex(ctx)
             if (loaded.isNotEmpty()) {
                 _records.clear()
                 _records.addAll(loaded)
+                publish()
                 return
             }
         }
 
-        // Seed samples matching current VaultScreen stub + call_recording_center goldens (Evelyn etc mapped to personas)
         val now = System.currentTimeMillis()
         _records.addAll(
             listOf(
@@ -191,8 +353,8 @@ object FakeVaultRepository {
                     id = "v1",
                     displayName = "Guru Ji",
                     phone = "+91 98765 43210",
-                    timestamp = now - (1000 * 60 * 30), // ~Today
-                    durationSeconds = 492, // 8m 12s
+                    timestamp = now - (1000 * 60 * 30),
+                    durationSeconds = 492,
                     direction = CallDirection.OUTGOING,
                     securityLevel = SecurityLevel.Secure,
                     source = RecordingSource.Internal,
@@ -202,7 +364,7 @@ object FakeVaultRepository {
                     id = "v2",
                     displayName = "Temple Trust",
                     phone = "+91 22 1234 5678",
-                    timestamp = now - (1000 * 60 * 60 * 20), // Yesterday-ish
+                    timestamp = now - (1000 * 60 * 60 * 20),
                     durationSeconds = 0,
                     direction = CallDirection.MISSED,
                     securityLevel = SecurityLevel.Standard,
@@ -223,13 +385,13 @@ object FakeVaultRepository {
             )
         )
 
-        // Write encrypted stubs + index for seeded (if ctx)
         if (ctx != null) {
             _records.forEach { r ->
                 EncryptedVaultStore.saveEncryptedRecording(ctx, r.id, "STUB_ENC_AUDIO_FOR_${r.displayName}")
             }
             EncryptedVaultStore.saveEncryptedIndex(ctx, _records)
         }
+        publish()
     }
 
     fun initWithContext(context: Context) {
@@ -244,43 +406,37 @@ object FakeVaultRepository {
     fun getFilteredRecords(
         context: Context? = null,
         sourceFilter: RecordingSource? = null,
-        securityFilter: SecurityLevel? = null
+        securityFilter: SecurityLevel? = null,
+        query: String = ""
     ): List<VaultRecord> {
         ensureInit(context)
+        val q = query.trim()
         return _records.filter { r ->
             (sourceFilter == null || r.source == sourceFilter) &&
-            (securityFilter == null || r.securityLevel == securityFilter)
+                (securityFilter == null || r.securityLevel == securityFilter) &&
+                (q.isBlank() ||
+                    r.displayName.contains(q, ignoreCase = true) ||
+                    (r.phone?.contains(q, ignoreCase = true) == true) ||
+                    (r.transcriptSummary?.contains(q, ignoreCase = true) == true) ||
+                    (r.aiInsight?.contains(q, ignoreCase = true) == true))
         }.sortedByDescending { it.timestamp }
     }
 
-    /** Group for UI date sections (Today, Yesterday, Earlier) matching goldens. */
     fun getDateGroupedRecords(
         context: Context? = null,
-        sourceFilter: RecordingSource? = null
+        sourceFilter: RecordingSource? = null,
+        query: String = ""
     ): Map<String, List<VaultRecord>> {
         ensureInit(context)
-        val filtered = getFilteredRecords(context, sourceFilter)
+        val filtered = getFilteredRecords(context, sourceFilter, query = query)
         val groups = linkedMapOf<String, MutableList<VaultRecord>>()
-        val todayStart = java.util.Calendar.getInstance().apply {
-            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val yesterdayStart = todayStart - (24 * 60 * 60 * 1000)
-
         filtered.forEach { r ->
-            val g = when {
-                r.timestamp >= todayStart -> "Today"
-                r.timestamp >= yesterdayStart -> "Yesterday"
-                else -> "Earlier"
-            }
+            val g = CallLogFormatter.relativeDayLabel(r.timestamp)
             groups.getOrPut(g) { mutableListOf() }.add(r)
         }
         return groups
     }
 
-    /** Called by RecordingCoordinator on call end.
-     * If the record already has a real encryptedFilePath (from real MediaRecorder audio), respect it.
-     * Otherwise fall back to stub (for seeds / non-recorded calls).
-     */
     fun addVaultRecord(record: VaultRecord, context: Context? = null) {
         ensureInit(context)
         val ctx = appContext ?: context
@@ -290,14 +446,40 @@ object FakeVaultRepository {
             val path = EncryptedVaultStore.saveEncryptedRecording(ctx, record.id)
             record.copy(encryptedFilePath = path)
         } else record
+        _records.removeAll { it.id == withPath.id }
         _records.add(0, withPath)
         if (ctx != null) {
-            // Only call stub saver for non-real-audio cases; real audio already encrypted above
             if (record.encryptedFilePath.isBlank()) {
                 EncryptedVaultStore.saveEncryptedRecording(ctx, withPath.id, "STUB_ENC_AUDIO_FOR_${withPath.displayName}")
             }
             EncryptedVaultStore.saveEncryptedIndex(ctx, _records)
         }
+        publish()
+    }
+
+    fun updateRecord(record: VaultRecord, context: Context? = null) {
+        ensureInit(context)
+        val index = _records.indexOfFirst { it.id == record.id }
+        if (index >= 0) {
+            _records[index] = record
+            val ctx = appContext ?: context
+            if (ctx != null) EncryptedVaultStore.saveEncryptedIndex(ctx, _records)
+            publish()
+        }
+    }
+
+    fun deleteRecord(id: String, context: Context? = null): Boolean {
+        ensureInit(context)
+        val removed = _records.removeAll { it.id == id }
+        if (removed) {
+            val ctx = appContext ?: context
+            if (ctx != null) {
+                EncryptedVaultStore.deleteRecording(ctx, id)
+                EncryptedVaultStore.saveEncryptedIndex(ctx, _records)
+            }
+            publish()
+        }
+        return removed
     }
 
     fun playRecord(record: VaultRecord, context: Context? = null): String {
@@ -310,31 +492,50 @@ object FakeVaultRepository {
         }
     }
 
-    /** Simple backup stub: produces "encrypted bundle" (concat metadata + manifest hash stub). Returns description. */
     fun exportEncryptedBundle(context: Context? = null): String {
         ensureInit(context)
         val ctx = appContext ?: context
-        val count = _records.size
+        lastBackup = _records.toList()
         if (ctx != null) {
-            // In real: tar/zip all *.enc + encrypted manifest.json with hashes + sig
-            EncryptedVaultStore.saveEncryptedIndex(ctx, _records) // ensure fresh
+            EncryptedVaultStore.saveEncryptedIndex(ctx, _records)
+            EncryptedVaultStore.saveBackupSnapshot(ctx, _records)
         }
-        return "Encrypted export bundle created: $count records • AES-256 (Keystore) + manifest (stub). Path: internal/vault/backup_${System.currentTimeMillis()}.bundle.enc. (Matches backup_restore goldens: SECURE & VERIFIED, local/cloud segments.)"
+        return "Encrypted export bundle created: ${_records.size} records • AES-256 (Keystore) + manifest. Path: internal/vault/backup.bundle.enc."
     }
 
-    /** Restore stub: would decrypt bundle, verify manifest, reload index. For now reseeds demo. */
     fun restoreFromBundle(context: Context? = null): String {
         ensureInit(context)
         val ctx = appContext ?: context
-        // Stub: clear + reseed (real would parse bundle, decrypt per-record using same Keystore key, rebuild index)
+        val restored = when {
+            ctx != null -> EncryptedVaultStore.loadBackupSnapshot(ctx).ifEmpty { lastBackup }
+            else -> lastBackup
+        }
+        if (restored.isEmpty()) {
+            return "No encrypted backup marker found. Create a backup before restoring."
+        }
         _records.clear()
-        initialized = false
-        ensureInit(ctx)
-        return "Restore complete from encrypted archive (manifest verified in stub). ${ _records.size } records re-indexed. Strict privacy preserved."
+        _records.addAll(restored)
+        if (ctx != null) {
+            EncryptedVaultStore.saveEncryptedIndex(ctx, _records)
+        }
+        publish()
+        return "Restore complete from encrypted archive. ${_records.size} records re-indexed."
+    }
+
+    fun exportJournal(context: Context? = null): String {
+        ensureInit(context)
+        val records = getAllRecords(context)
+        val body = records.joinToString("\n") { record ->
+            "- ${record.displayName} (${record.durationSeconds}s): ${record.aiInsight ?: record.transcriptSummary ?: "No insight yet"}"
+        }
+        return "Journal exported: ${records.size} entries.\n$body"
     }
 
     fun clearForTesting() {
         _records.clear()
         initialized = false
+        lastBackup = emptyList()
+        appContext = null
+        publish()
     }
 }

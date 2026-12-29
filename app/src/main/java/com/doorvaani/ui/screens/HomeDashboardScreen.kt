@@ -66,9 +66,10 @@ fun HomeDashboardScreen(
     onOpenKeypad: () -> Unit,
     onQuickCall: (String) -> Unit,
     onNavigateToContacts: () -> Unit = {},
-    onSimulateIncoming: () -> Unit = {},
+    onViewAllRecents: () -> Unit = {},
+    onSimulateIncoming: (String) -> Unit = {},
     recentCalls: List<RecentCall> = emptyList(),
-    weeklyFlow: Int = 42,
+    weeklyFlow: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -102,7 +103,7 @@ fun HomeDashboardScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        stringResource(R.string.namaste) + ", Aravind",
+                        stringResource(R.string.namaste) + ", " + prefs.displayName,
                         style = MaterialTheme.typography.headlineMedium,
                         color = onSurface,
                         fontWeight = FontWeight.SemiBold
@@ -291,8 +292,11 @@ fun HomeDashboardScreen(
                                             putExtra(android.provider.CalendarContract.Events.DESCRIPTION, "Suggested per DoorVaani Vastu: $suggestion")
                                             putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, calendar.timeInMillis + 3600000) // +1h
                                         }
-                                        // In real app: context.startActivity(intent)
-                                        Toast.makeText(context, calendarStubAdded, Toast.LENGTH_LONG).show()
+                                        try {
+                                            context.startActivity(intent)
+                                        } catch (_: Exception) {
+                                            Toast.makeText(context, calendarStubAdded, Toast.LENGTH_LONG).show()
+                                        }
                                     }) { Text(addToCalendarLabel) }
                                 },
                                 dismissButton = {
@@ -334,7 +338,7 @@ fun HomeDashboardScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(stringResource(R.string.recent_channels), style = MaterialTheme.typography.titleLarge, color = onSurface)
-                        TextButton(onClick = onNavigateToContacts) {
+                        TextButton(onClick = onViewAllRecents) {
                             Text(stringResource(R.string.view_all), color = primary, style = MaterialTheme.typography.labelMedium)
                         }
                     }
@@ -357,6 +361,12 @@ fun HomeDashboardScreen(
                             }
                         }
                     }
+                }
+            }
+
+            item {
+                TextButton(onClick = { onSimulateIncoming("+91 99887 76655") }) {
+                    Text(stringResource(R.string.simulate_incoming), color = primary)
                 }
             }
 
@@ -459,7 +469,7 @@ private fun RecentChannelRow(
                 Text(statusIcon, color = statusColor, fontSize = 11.sp)
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    "${if (recent.timestamp > 0) "Today" else "Yesterday"}, ${PhoneFormatter.format(recent.phone.takeLast(10))}",
+                    "${com.doorvaani.domain.CallLogFormatter.relativeDayLabel(recent.timestamp)}, ${PhoneFormatter.format(recent.phone)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = onSurfaceVariant
                 )

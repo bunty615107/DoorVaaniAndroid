@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import com.doorvaani.ui.theme.LocalReduceMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -39,65 +40,77 @@ fun PulseRing(
         Color(0xFFFFB347).copy(alpha = 0.55f)  // DoorVaani primary-container
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-
-    // Staggered animations (4s cycle, offsets matching the HTML keyframes)
-    val scale1 by infiniteTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.38f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "scale1"
-    )
-    val alpha1 by infiniteTransition.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "alpha1"
-    )
-
-    val scale2 by infiniteTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.38f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, delayMillis = 1330, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "scale2"
-    )
-    val alpha2 by infiniteTransition.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, delayMillis = 1330, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "alpha2"
-    )
-
-    val scale3 by infiniteTransition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.38f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, delayMillis = 2660, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "scale3"
-    )
-    val alpha3 by infiniteTransition.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(4000, delayMillis = 2660, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "alpha3"
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val scale1: Float
+    val alpha1: Float
+    val scale2: Float
+    val alpha2: Float
+    val scale3: Float
+    val alpha3: Float
+    if (reduceMotion) {
+        scale1 = 1f; alpha1 = 0.45f
+        scale2 = 1.08f; alpha2 = 0.3f
+        scale3 = 1.16f; alpha3 = 0.18f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "pulse")
+        val animatedScale1 by infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.38f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4000, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "scale1"
+        )
+        val animatedAlpha1 by infiniteTransition.animateFloat(
+            initialValue = 0.75f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4000, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "alpha1"
+        )
+        val animatedScale2 by infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.38f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4000, delayMillis = 1330, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "scale2"
+        )
+        val animatedAlpha2 by infiniteTransition.animateFloat(
+            initialValue = 0.75f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4000, delayMillis = 1330, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "alpha2"
+        )
+        val animatedScale3 by infiniteTransition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.38f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4000, delayMillis = 2660, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "scale3"
+        )
+        val animatedAlpha3 by infiniteTransition.animateFloat(
+            initialValue = 0.75f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(4000, delayMillis = 2660, easing = CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f)),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "alpha3"
+        )
+        scale1 = animatedScale1; alpha1 = animatedAlpha1
+        scale2 = animatedScale2; alpha2 = animatedAlpha2
+        scale3 = animatedScale3; alpha3 = animatedAlpha3
+    }
 
     Box(
         modifier = modifier.size(size),

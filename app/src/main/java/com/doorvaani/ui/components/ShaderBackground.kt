@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.doorvaani.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
@@ -47,12 +48,17 @@ fun ShaderBackground(
     enableTouchReactive: Boolean = true
 ) {
     val density = LocalDensity.current
+    val reduceMotion = LocalReduceMotion.current
 
     // Phase 2/3 perf: isActive for adaptive (future Lifecycle/BatteryManager onPause/thermal per PRD NFRs <1.2s/60fps/battery). 
     var isActive by remember { mutableStateOf(true) }
 
     // Animated time state (seconds) - optimized with produceState + withFrameMillis for frame-synced 60fps, less GC than System + delay
-    val time by produceState(0f) {
+    val time by produceState(0f, reduceMotion) {
+        if (reduceMotion) {
+            value = 0f
+            return@produceState
+        }
         val startTime = withFrameMillis { it }
         while (true) {
             if (isActive) {

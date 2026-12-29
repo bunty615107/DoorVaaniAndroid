@@ -31,25 +31,39 @@ object EncryptedVaultStore {
     private const val KEY_ALIAS = "doorvaani_vault_master_key"
     private const val VAULT_DIR = "vault"
     private const val INDEX_FILE = "vault_index.enc"
+    private const val BACKUP_FILE = "backup.bundle.enc"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val TAG_LEN = 128  // bits
+    private const val FIELD_SEP = "|"
+    @Volatile
+    private var fallbackKey: SecretKey? = null
 
     private fun getOrCreateSecretKey(): SecretKey {
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existing != null) return existing
+        return try {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            if (existing != null) return existing
 
-        val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setKeySize(256)
-            .build()
-        keyGenerator.init(spec)
-        return keyGenerator.generateKey()
+            val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            val spec = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build()
+            keyGenerator.init(spec)
+            keyGenerator.generateKey()
+        } catch (_: Exception) {
+            // Robolectric and a few devices lack AndroidKeyStore. Keep a process-local AES key
+            // so vault encrypt/decrypt still works instead of crashing the archive flow.
+            fallbackKey ?: synchronized(this) {
+                fallbackKey ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also {
+                    fallbackKey = it
+                }
+            }
+        }
     }
 
     private fun encrypt(plain: ByteArray): ByteArray {
@@ -133,9 +147,40 @@ object EncryptedVaultStore {
             if (!file.exists()) return "[stub-missing]"
             val enc = file.readBytes()
             val plain = decrypt(enc)
-            String(plain, Charsets.UTF_8)
+            val asText = String(plain, Charsets.UTF_8)
+            if (asText.any { it.code < 9 }) {
+                "[encrypted audio ${plain.size} bytes, in-memory only]"
+            } else {
+                asText
+            }
         } catch (e: Exception) {
             "[decrypt-failed: ${e.message}]"
+        }
+    }
+
+    fun deleteRecording(context: Context, recordId: String): Boolean {
+        val dir = getVaultDir(context)
+        val file = File(dir, "$recordId.enc")
+        if (!file.canonicalPath.startsWith(dir.canonicalPath + File.separator)) {
+            throw SecurityException("Invalid record ID: potential path traversal")
+        }
+        return !file.exists() || file.delete()
+    }
+
+    fun saveBackupSnapshot(context: Context, records: List<com.doorvaani.domain.model.VaultRecord>) {
+        val dir = getVaultDir(context)
+        val backup = File(dir, BACKUP_FILE)
+        backup.writeBytes(encrypt(serializeIndex(records).toByteArray(Charsets.UTF_8)))
+    }
+
+    fun loadBackupSnapshot(context: Context): List<com.doorvaani.domain.model.VaultRecord> {
+        return try {
+            val dir = getVaultDir(context)
+            val backup = File(dir, BACKUP_FILE)
+            if (!backup.exists()) return emptyList()
+            parseIndex(String(decrypt(backup.readBytes()), Charsets.UTF_8))
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -143,21 +188,7 @@ object EncryptedVaultStore {
     fun saveEncryptedIndex(context: Context, records: List<com.doorvaani.domain.model.VaultRecord>) {
         val dir = getVaultDir(context)
         val indexFile = File(dir, INDEX_FILE)
-        // Format: id|name|phone|ts|dur|dir|sec|src|encPath\n  (direction+sec+src as ordinals)
-        val lines = records.joinToString("\n") { r ->
-            listOf(
-                r.id,
-                r.displayName.replace("|", "_"),
-                r.phone ?: "",
-                r.timestamp.toString(),
-                r.durationSeconds.toString(),
-                r.direction.ordinal.toString(),
-                r.securityLevel.ordinal.toString(),
-                r.source.ordinal.toString(),
-                r.encryptedFilePath
-            ).joinToString("|")
-        }
-        val enc = encrypt(lines.toByteArray(Charsets.UTF_8))
+        val enc = encrypt(serializeIndex(records).toByteArray(Charsets.UTF_8))
         indexFile.writeBytes(enc)
     }
 
@@ -168,25 +199,48 @@ object EncryptedVaultStore {
             val indexFile = File(dir, INDEX_FILE)
             if (!indexFile.exists()) return emptyList()
             val enc = indexFile.readBytes()
-            val plain = String(decrypt(enc), Charsets.UTF_8)
-            if (plain.isBlank()) return emptyList()
-            plain.lines().filter { it.isNotBlank() }.mapNotNull { line ->
-                val p = line.split("|")
-                if (p.size < 9) return@mapNotNull null
-                com.doorvaani.domain.model.VaultRecord(
-                    id = p[0],
-                    displayName = p[1],
-                    phone = p[2].ifBlank { null },
-                    timestamp = p[3].toLongOrNull() ?: 0L,
-                    durationSeconds = p[4].toIntOrNull() ?: 0,
-                    direction = com.doorvaani.domain.model.CallDirection.values().getOrElse(p[5].toIntOrNull() ?: 0) { com.doorvaani.domain.model.CallDirection.OUTGOING },
-                    securityLevel = com.doorvaani.domain.model.SecurityLevel.values().getOrElse(p[6].toIntOrNull() ?: 0) { com.doorvaani.domain.model.SecurityLevel.Standard },
-                    source = com.doorvaani.domain.model.RecordingSource.values().getOrElse(p[7].toIntOrNull() ?: 0) { com.doorvaani.domain.model.RecordingSource.External },
-                    encryptedFilePath = p[8]
-                )
-            }
-        } catch (e: Exception) {
+            parseIndex(String(decrypt(enc), Charsets.UTF_8))
+        } catch (_: Exception) {
             emptyList()
+        }
+    }
+
+    private fun serializeIndex(records: List<com.doorvaani.domain.model.VaultRecord>): String {
+        return records.joinToString("\n") { r ->
+            listOf(
+                r.id,
+                r.displayName.replace(FIELD_SEP, "_"),
+                r.phone ?: "",
+                r.timestamp.toString(),
+                r.durationSeconds.toString(),
+                r.direction.ordinal.toString(),
+                r.securityLevel.ordinal.toString(),
+                r.source.ordinal.toString(),
+                r.encryptedFilePath,
+                (r.aiInsight ?: "").replace(FIELD_SEP, "_"),
+                (r.transcriptSummary ?: "").replace(FIELD_SEP, "_")
+            ).joinToString(FIELD_SEP)
+        }
+    }
+
+    private fun parseIndex(plain: String): List<com.doorvaani.domain.model.VaultRecord> {
+        if (plain.isBlank()) return emptyList()
+        return plain.lines().filter { it.isNotBlank() }.mapNotNull { line ->
+            val p = line.split(FIELD_SEP)
+            if (p.size < 9) return@mapNotNull null
+            com.doorvaani.domain.model.VaultRecord(
+                id = p[0],
+                displayName = p[1],
+                phone = p[2].ifBlank { null },
+                timestamp = p[3].toLongOrNull() ?: 0L,
+                durationSeconds = p[4].toIntOrNull() ?: 0,
+                direction = com.doorvaani.domain.model.CallDirection.entries.getOrElse(p[5].toIntOrNull() ?: 0) { com.doorvaani.domain.model.CallDirection.OUTGOING },
+                securityLevel = com.doorvaani.domain.model.SecurityLevel.entries.getOrElse(p[6].toIntOrNull() ?: 0) { com.doorvaani.domain.model.SecurityLevel.Standard },
+                source = com.doorvaani.domain.model.RecordingSource.entries.getOrElse(p[7].toIntOrNull() ?: 0) { com.doorvaani.domain.model.RecordingSource.External },
+                encryptedFilePath = p[8],
+                aiInsight = p.getOrNull(9)?.ifBlank { null },
+                transcriptSummary = p.getOrNull(10)?.ifBlank { null }
+            )
         }
     }
 }
