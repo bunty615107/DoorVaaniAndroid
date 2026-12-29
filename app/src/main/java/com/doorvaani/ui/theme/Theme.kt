@@ -87,17 +87,20 @@ private val SangamDarkColorScheme = darkColorScheme(
 
 // Local for current theme name (DoorVaani or Sangam) so screens can react
 val LocalDoorVaaniTheme = staticCompositionLocalOf { "DoorVaani" }
+val LocalReduceMotion = staticCompositionLocalOf { false }
 
 @Composable
 fun DoorVaaniTheme(
     useSangam: Boolean = false,
+    reduceMotion: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (useSangam) SangamDarkColorScheme else DoorVaaniLightColorScheme
     val typography = if (useSangam) SangamTypography else DoorVaaniTypography
 
     CompositionLocalProvider(
-        LocalDoorVaaniTheme provides if (useSangam) "Sangam" else "DoorVaani"
+        LocalDoorVaaniTheme provides if (useSangam) "Sangam" else "DoorVaani",
+        LocalReduceMotion provides reduceMotion
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

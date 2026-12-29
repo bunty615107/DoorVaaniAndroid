@@ -1,0 +1,20 @@
+name: Android tests
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  unit-and-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Run unit, integration, API, and Robolectric UI tests
+        run: ./gradlew testDebugUnitTest assembleDebug --stacktrace

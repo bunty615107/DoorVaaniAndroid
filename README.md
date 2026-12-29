@@ -3,12 +3,14 @@
 Native Android app (Kotlin + Jetpack Compose) implementing the DoorVaani PRD with high fidelity to Stitch goldens.
 
 ## Features (Phases 1-3 complete as prototype)
-- Full call experience (simulated): DialPad, Incoming, Active Call with 8-hex controls, PulseRing, Marcus Aurelius integration.
-- Local-first E2EE Knowledge Vault with date-grouped records, Secure/Internal badges, playback stubs, backup/restore, journal export.
-- Advanced Focus: Dharma Mode (UI quieting + mantra dialog), Vastu Dialing (aligned recents + interactive calendar suggestions).
+- Full call experience (simulated): DialPad with T9 suggestions, Incoming, Active Call with 8-hex controls, in-call keypad, Bluetooth route, add/merge conference stubs, PulseRing.
+- Recents list with missed/incoming/outgoing filters, live updates after each call, and weekly flow counted from completed calls.
+- Contacts: search, add, detail, favorite, call, and SMS.
+- Local-first E2EE Knowledge Vault with date-grouped records, Secure/Internal badges, playback, delete, backup/restore from the last encrypted snapshot, journal export.
+- Advanced Focus: Dharma Mode (UI quieting + mantra dialog), Vastu Dialing (aligned recents + calendar insert).
 - Premium on-device AI insights (local generator for themes/mantras/summaries).
-- Community Shield (animated threat gauge + federation).
-- Full localization: English + Hindi.
+- Community Shield: threat gauge, number lookup, report/unblock spam, federation.
+- Persisted settings, auto-record for trusted contacts, English + Hindi.
 - Custom shaders (mandala/yantra from GLSL ports), Architectural design system tokens.
 - Optimizations: LazyColumn with keys, frame-synced shaders, semantics/a11y.
 
@@ -44,10 +46,20 @@ APK location:
 
 ## Run & Test
 - Install the APK on emulator or device (API 26+).
+- JVM tests (unit, repository API, vault integration, Robolectric UI):
+  ```bash
+  ./gradlew testDebugUnitTest
+  ```
+- Instrumented UI tests on a device/emulator:
+  ```bash
+  ./gradlew connectedDebugAndroidTest
+  ```
 - Test key flows:
   - Home → Vastu toggle → tap hint for calendar suggestion + "Add to Calendar".
-  - Dial or Contacts → call → record in Active Call → end → Vault (enable Premium AI in Settings to see insights).
-  - Settings → toggle themes (DoorVaani light ↔ Sangam dark), sync, federation.
+  - Home → Simulate incoming call → accept or decline.
+  - Dial or Contacts → call → record in Active Call → end → Vault and Recents update.
+  - Contacts → Add contact → open detail → call or message.
+  - Settings → toggle themes, auto-record, sync, federation. Vault and Shield are reachable from Settings.
   - Change device language to Hindi for full localization.
 
 ## Notes

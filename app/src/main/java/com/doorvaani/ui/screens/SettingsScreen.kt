@@ -1,6 +1,8 @@
 package com.doorvaani.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,6 +35,7 @@ fun SettingsScreen(
     onCloudSyncToggle: () -> Unit = {},
     onCommunityFederationToggle: () -> Unit = {},
     onPremiumAiToggle: () -> Unit = {},
+    onAutoRecordToggle: () -> Unit = {},
     onNavigateToVault: () -> Unit = {},
     onNavigateToShield: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -43,6 +46,7 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -92,6 +96,14 @@ fun SettingsScreen(
                 Switch(checked = currentPrefs.vastuDialingEnabled, onCheckedChange = {
                     HapticsHelper.toggle(haptic)
                     onVastuToggle()
+                })
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.auto_record_trusted), modifier = Modifier.weight(1f))
+                Switch(checked = currentPrefs.autoRecordTrusted, onCheckedChange = {
+                    HapticsHelper.toggle(haptic)
+                    onAutoRecordToggle()
                 })
             }
         }
@@ -218,7 +230,7 @@ fun SettingsScreen(
             ) { Text(stringResource(R.string.shield_of_sangam)) }
         }
 
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(12.dp))
 
         Text(
             stringResource(R.string.tagline),

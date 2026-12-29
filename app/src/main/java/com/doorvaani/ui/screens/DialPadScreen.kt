@@ -2,8 +2,12 @@ package com.doorvaani.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,12 +25,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doorvaani.R
+import com.doorvaani.domain.repository.FakeContactRepository
 import com.doorvaani.platform.rememberPermissionHelper
 import com.doorvaani.ui.components.MandalaBackground
 import com.doorvaani.ui.theme.DoorVaaniSpacing
 import com.doorvaani.ui.theme.LocalDoorVaaniTheme
 import com.doorvaani.utils.HapticsHelper
 import com.doorvaani.utils.PhoneFormatter
+import com.doorvaani.utils.PhoneNumbers
 
 /**
  * Dial Pad screen inspired directly by
@@ -48,7 +54,11 @@ fun DialPadScreen(
     onNavigateBack: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    var currentNumber by remember { mutableStateOf(initialNumber) }
+    var currentNumber by remember { mutableStateOf(PhoneNumbers.sanitize(initialNumber).ifBlank { initialNumber }) }
+    val suggestions = remember(currentNumber) {
+        if (currentNumber.length < 2) emptyList()
+        else FakeContactRepository.searchContacts(currentNumber).take(3)
+    }
     val haptic = LocalHapticFeedback.current
     val isSangam = LocalDoorVaaniTheme.current == "Sangam"
     val context = LocalContext.current
@@ -91,6 +101,16 @@ fun DialPadScreen(
                 Spacer(Modifier.height(32.dp))
             }
 
+            if (suggestions.isNotEmpty()) {
+                LazyColumn(modifier = Modifier.heightIn(max = 96.dp).fillMaxWidth()) {
+                    items(suggestions, key = { it.id }) { contact ->
+                        TextButton(onClick = { currentNumber = PhoneNumbers.sanitize(contact.phone).ifBlank { contact.phone } }) {
+                            Text("${contact.name} • ${PhoneFormatter.format(contact.phone)}")
+                        }
+                    }
+                }
+            }
+
             Spacer(Modifier.height(24.dp))
 
             // Keypad - 3x4 grid
@@ -119,11 +139,17 @@ fun DialPadScreen(
                                 sub = sub,
                                 onClick = {
                                     HapticsHelper.keyPress(haptic)
-                                    if (currentNumber.length < 15) {
+                                    if (currentNumber.length < 20) {
                                         currentNumber += main
                                     }
-                                }
-                            )  // Note: add contentDescription inside DialKey for full a11y if needed
+                                },
+                                onLongClick = if (main == "0") {
+                                    {
+                                        HapticsHelper.keyPress(haptic)
+                                        if (currentNumber.isEmpty()) currentNumber = "+"
+                                    }
+                                } else null
+                            )
                         }
                     }
                 }
@@ -142,10 +168,12 @@ fun DialPadScreen(
                 // Big Call Button (Garbagriha)
                 FloatingActionButton(
                     onClick = {
-                        if (currentNumber.isNotEmpty()) {
+                        if (PhoneNumbers.isValidForCall(currentNumber)) {
                             HapticsHelper.actionConfirm(haptic)
                             // Production: request CALL_PHONE then launch real system call intent.
                             // We still invoke onCall(...) so our beautiful ActiveCallScreen + state machine + optional recording UI runs alongside.
+                            // Drive the in-app call UI immediately; system dial runs when CALL_PHONE is granted.
+                            onCall(currentNumber)
                             permissionHelper.requestCallPermission { granted ->
                                 if (granted) {
                                     try {
@@ -154,11 +182,9 @@ fun DialPadScreen(
                                         }
                                         context.startActivity(intent)
                                     } catch (_: Exception) {
-                                        // Fallback (no dialer or permission edge): still drive our in-app experience
+                                        // Fallback (no dialer or permission edge): in-app flow already started
                                     }
                                 }
-                                // Always drive our DoorVaani call UI / recording / vault flow (even if real dial not possible)
-                                onCall(currentNumber)
                             }
                         }
                     },
@@ -189,11 +215,13 @@ fun DialPadScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DialKey(
     main: String,
     sub: String,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // Exact fidelity to dial_pad_doorvaani goldens + code.html:
@@ -205,16 +233,20 @@ private fun DialKey(
     val isPressed by interactionSource.collectIsPressedAsState()
 
     Surface(
-        onClick = onClick,
         shape = CircleShape,
         color = if (isPressed) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
                 else MaterialTheme.colorScheme.surface,
         shadowElevation = if (isPressed) 1.dp else 2.dp,
-        interactionSource = interactionSource,
         modifier = modifier
             .size(80.dp)  // w-20 exact from mocks
             .clip(CircleShape)
             .scale(if (isPressed) 0.90f else 1f)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .semantics { contentDescription = if (sub.isNotBlank()) "$main $sub" else main }
     ) {
         Column(
@@ -244,10 +276,4 @@ private fun DialKey(
             }
         }
     }
-}
-
-private fun formatPhoneNumber(raw: String): String {
-    if (raw.length <= 3) return raw
-    if (raw.length <= 6) return "${raw.substring(0, 3)} ${raw.substring(3)}"
-    return "${raw.substring(0, 3)} ${raw.substring(3, 6)} ${raw.substring(6)}"
 }

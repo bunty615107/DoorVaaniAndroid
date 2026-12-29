@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doorvaani.ui.components.MandalaBackground
+import com.doorvaani.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 
 /**
@@ -44,36 +45,53 @@ fun SplashScreen(
     val onSurfaceVariant = MaterialTheme.colorScheme.onSurfaceVariant
 
     // Convergence + pulse animation values
-    val infiniteTransition = rememberInfiniteTransition(label = "splash")
-    val convergeProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1800, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
-            repeatMode = RepeatMode.Restart
-        ), label = "converge"
-    )
+    val reduceMotion = LocalReduceMotion.current
+    val convergeProgress: Float
+    val pulse: Float
+    if (reduceMotion) {
+        convergeProgress = 1f
+        pulse = 1f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "splash")
+        val animatedConverge by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                repeatMode = RepeatMode.Restart
+            ), label = "converge"
+        )
+        val animatedPulse by infiniteTransition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1600, easing = EaseInOut),
+                repeatMode = RepeatMode.Reverse
+            ), label = "pulse"
+        )
+        convergeProgress = animatedConverge
+        pulse = animatedPulse
+    }
 
-    val pulse by infiniteTransition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = EaseInOut),
-            repeatMode = RepeatMode.Reverse
-        ), label = "pulse"
-    )
+    var finished by remember { mutableStateOf(false) }
+    fun finishOnce() {
+        if (!finished) {
+            finished = true
+            onFinished()
+        }
+    }
 
     // Auto advance after animation cycle
     LaunchedEffect(Unit) {
         delay(2400)
-        onFinished()
+        finishOnce()
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .clickable { onFinished() },
+            .clickable { finishOnce() },
         contentAlignment = Alignment.Center
     ) {
         // Subtle full mandala background (low opacity per golden)

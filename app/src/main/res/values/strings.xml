@@ -49,7 +49,26 @@
     <string name="thirty_day_metrics">30-Day Metrics</string>
 
     <!-- Home / General -->
-    <string name="namaste">Namaste, Aravind</string>
+    <string name="namaste">Namaste</string>
+    <string name="simulate_incoming">Simulate incoming call</string>
+    <string name="auto_record_trusted">Auto-record trusted contacts</string>
+    <string name="add_contact_title">Add contact</string>
+    <string name="contact_name">Name</string>
+    <string name="contact_role">Role</string>
+    <string name="save_contact">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="invalid_contact">Enter a name and a valid phone number.</string>
+    <string name="no_recents">No calls in this filter yet.</string>
+    <string name="contact_missing">Contact not found.</string>
+    <string name="back">Back</string>
+    <string name="favorite">Favorite</string>
+    <string name="no_notes">No notes yet.</string>
+    <string name="no_mantra">No saved mantra.</string>
+    <string name="bluetooth_connected">Bluetooth audio route on</string>
+    <string name="delete_recording">Delete recording</string>
+    <string name="unblock">Unblock</string>
+    <string name="lookup_number">Look up a number</string>
+    <string name="check_number">Check number</string>
     <string name="tagline">Your connections flow with purpose.</string>
     <string name="ready_to_connect">Ready to connect?</string>
     <string name="open_keypad">Open Keypad</string>
