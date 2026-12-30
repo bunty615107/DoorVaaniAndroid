@@ -129,6 +129,20 @@ class VivoX200TUiTest {
     }
 
     @Test
+    @Config(sdk = [37], qualifiers = "w420dp-h480dp-xxhdpi")
+    fun callControlsRemainReachableOnShortHeight() {
+        setContent {
+            ActiveCallScreen(
+                number = "+91 98765 43210",
+                contactName = "Guru Ji",
+                callState = CallState.Active("+91 98765 43210", System.currentTimeMillis()),
+                onEndCall = {}
+            )
+        }
+        composeRule.onNodeWithContentDescription("End call").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun homeDashboardFitsX200T() {
         setContent {
             HomeDashboardScreen(

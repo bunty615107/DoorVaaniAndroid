@@ -174,4 +174,5 @@
     <string name="originos_autostart">Open Autostart settings</string>
     <string name="originos_battery">Open battery settings</string>
     <string name="originos_app_permissions">Open app permissions</string>
+    <string name="vault_playback_ready">Playback ready for %1$s (%2$d s). Audio stays in memory only and is not shown on screen.</string>
 </resources>

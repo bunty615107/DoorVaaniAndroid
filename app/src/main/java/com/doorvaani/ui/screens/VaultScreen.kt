@@ -240,8 +240,11 @@ fun VaultScreen(
                             isSangam = isSangam,
                             onPlay = {
                                 FakeVaultRepository.playRecord(record, context)
-                                val playMsg = "Playback ready for ${record.displayName} (${record.durationSeconds}s). " +
-                                    "Audio stays in memory only and is not shown on screen."
+                                val playMsg = context.getString(
+                                    R.string.vault_playback_ready,
+                                    record.displayName,
+                                    record.durationSeconds
+                                )
                                 lastPlayMessage = playMsg
                                 Toast.makeText(context, "Play: ${record.displayName} (biometric stub)", Toast.LENGTH_SHORT).show()
                             },

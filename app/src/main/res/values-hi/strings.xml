@@ -173,4 +173,5 @@
     <string name="originos_autostart">ऑटोस्टार्ट सेटिंग खोलें</string>
     <string name="originos_battery">बैटरी सेटिंग खोलें</string>
     <string name="originos_app_permissions">ऐप अनुमतियाँ खोलें</string>
+    <string name="vault_playback_ready">%1$s (%2$d सेकंड) के लिए प्लेबैक तैयार है। ऑडियो केवल मेमोरी में रहता है और स्क्रीन पर नहीं दिखता।</string>
 </resources>

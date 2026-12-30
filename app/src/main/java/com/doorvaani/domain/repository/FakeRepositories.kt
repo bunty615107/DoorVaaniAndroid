@@ -48,6 +48,7 @@ object FakeContactRepository {
 
     fun findByPhone(phone: String): Contact? =
         _contacts.value.firstOrNull { PhoneNumbers.matches(it.phone, phone) }
+            ?: deviceContacts.firstOrNull { PhoneNumbers.matches(it.phone, phone) }
 
     fun searchContacts(query: String, context: Context? = null): List<Contact> {
         if (context != null) {

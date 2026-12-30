@@ -53,6 +53,7 @@ APK location:
   ./gradlew testDebugUnitTest
   ```
 - On OriginOS 7, allow Autostart and unrestricted battery use from Settings if background calls or recordings stop.
+- Contacts, microphone, and call placement stay on device. Vault files are excluded from backup, and playback does not show decrypted audio on screen.
 - Instrumented UI tests on a device/emulator:
   ```bash
   ./gradlew connectedDebugAndroidTest

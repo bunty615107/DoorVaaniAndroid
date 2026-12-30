@@ -48,6 +48,7 @@ class DeviceContactLookupTest {
         assertEquals(found.id, FakeContactRepository.getById(found.id)?.id)
         assertNotNull(FakeContactRepository.getById(found.id)?.phone)
         assertTrue(FakeContactRepository.searchContacts("9123456780").any { it.id == found.id })
+        assertEquals(found.id, FakeContactRepository.findByPhone("9123456780")?.id)
     }
 
     private fun insertPhoneContact(name: String, number: String) {

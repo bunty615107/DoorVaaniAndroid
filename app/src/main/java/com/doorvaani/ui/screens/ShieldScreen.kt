@@ -54,9 +54,10 @@ fun ShieldScreen(
     var lookupResult by remember { mutableStateOf<String?>(null) }
 
     val targetThreat = SpamClassifier.threatLevel(blocked.size, communityReports)
+    val reduceMotion = com.doorvaani.ui.theme.LocalReduceMotion.current
     val animatedThreat by animateFloatAsState(
         targetValue = targetThreat,
-        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 1200, easing = FastOutSlowInEasing),
         label = "threatGauge"
     )
 

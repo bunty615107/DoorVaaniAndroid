@@ -158,17 +158,18 @@ class CallViewModel : ViewModel() {
 
     fun toggleRecording(context: Context? = null) {
         val currentlyRecording = _isRecording.value
-        _isRecording.value = !currentlyRecording
         appContext = context?.applicationContext ?: appContext
 
         if (!currentlyRecording) {
             val ctx = context ?: appContext
-            if (ctx != null && !hasRecordPermission(ctx)) {
+            if (ctx == null || !hasRecordPermission(ctx)) {
                 _isRecording.value = false
                 return
             }
+            _isRecording.value = true
             RecordingCoordinator.startRecording(CallStateMachine.numberOf(_callState.value).ifBlank { "unknown" }, ctx)
         } else {
+            _isRecording.value = false
             RecordingCoordinator.stopCapture()
         }
     }
