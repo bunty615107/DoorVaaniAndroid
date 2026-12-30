@@ -214,6 +214,24 @@ fun SettingsScreen(
             Text(stringResource(R.string.originos_background_desc), style = MaterialTheme.typography.bodySmall, color = onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
+                onClick = {
+                    (context as? android.app.Activity)?.let {
+                        com.doorvaani.platform.DefaultDialerRole.request(it)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.set_default_phone)) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    com.doorvaani.domain.repository.FakeContactRepository.refreshDeviceContacts(context)
+                    com.doorvaani.domain.repository.FakeRecentsRepository.refreshFromDevice(context)
+                    com.doorvaani.platform.VivoCallRecordingImporter.importAvailable(context)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.refresh_phone_data)) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
                 onClick = { com.doorvaani.platform.OriginOsCompat.openAutostartSettings(context) },
                 modifier = Modifier.fillMaxWidth()
             ) { Text(stringResource(R.string.originos_autostart)) }

@@ -43,6 +43,7 @@ class PermissionHelper(
     fun hasCallPermission() = hasPermission(Manifest.permission.CALL_PHONE)
     fun hasContactsPermission() = hasPermission(Manifest.permission.READ_CONTACTS)
     fun hasRecordPermission() = hasPermission(Manifest.permission.RECORD_AUDIO)
+    fun hasCallLogPermission() = hasPermission(Manifest.permission.READ_CALL_LOG)
 
     fun requestCallPermission(onResult: (Boolean) -> Unit) {
         request(arrayOf(Manifest.permission.CALL_PHONE), onResult)
@@ -53,7 +54,31 @@ class PermissionHelper(
     }
 
     fun requestContactsPermission(onResult: (Boolean) -> Unit) {
-        request(arrayOf(Manifest.permission.READ_CONTACTS), onResult)
+        request(
+            arrayOf(
+                Manifest.permission.READ_CONTACTS,
+                Manifest.permission.WRITE_CONTACTS
+            ),
+            onResult
+        )
+    }
+
+    fun requestDialerPermissions(onResult: (Boolean) -> Unit) {
+        val permissions = mutableListOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.WRITE_CONTACTS,
+            Manifest.permission.READ_CALL_LOG,
+            Manifest.permission.WRITE_CALL_LOG,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_PHONE_NUMBERS,
+            Manifest.permission.ANSWER_PHONE_CALLS,
+            VivoCallRecordingImporter.audioPermission()
+        )
+        request(permissions.toTypedArray()) { granted ->
+            onResult(granted || hasCallPermission())
+        }
     }
 
     private fun request(permissions: Array<String>, onResult: (Boolean) -> Unit) {

@@ -174,4 +174,6 @@
     <string name="originos_battery">बैटरी सेटिंग खोलें</string>
     <string name="originos_app_permissions">ऐप अनुमतियाँ खोलें</string>
     <string name="vault_playback_ready">%1$s (%2$d सेकंड) के लिए प्लेबैक तैयार है। ऑडियो केवल मेमोरी में रहता है और स्क्रीन पर नहीं दिखता।</string>
+    <string name="set_default_phone">दूरवाणी को डिफ़ॉल्ट फ़ोन ऐप बनाएँ</string>
+    <string name="refresh_phone_data">संपर्क, कॉल इतिहास और रिकॉर्डिंग रीफ़्रेश करें</string>
 </resources>

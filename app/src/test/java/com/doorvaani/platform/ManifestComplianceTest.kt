@@ -25,8 +25,11 @@ class ManifestComplianceTest {
         val requested = info.requestedPermissions?.toSet().orEmpty()
         assertTrue(requested.contains(Manifest.permission.CALL_PHONE))
         assertTrue(requested.contains(Manifest.permission.READ_CONTACTS))
+        assertTrue(requested.contains(Manifest.permission.WRITE_CONTACTS))
+        assertTrue(requested.contains(Manifest.permission.READ_CALL_LOG))
         assertTrue(requested.contains(Manifest.permission.RECORD_AUDIO))
-        assertFalse(requested.contains(Manifest.permission.READ_PHONE_STATE))
+        assertTrue(requested.contains(Manifest.permission.READ_PHONE_STATE))
+        assertTrue(requested.contains(Manifest.permission.ANSWER_PHONE_CALLS))
         assertFalse(requested.contains(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS))
         assertTrue(Build.VERSION.SDK_INT >= 26)
     }
@@ -47,5 +50,16 @@ class ManifestComplianceTest {
         val resolved = app.packageManager.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
         assertTrue(resolved.any { it.activityInfo.name == MainActivity::class.java.name })
         assertEquals("9876543210", MainActivity.extractDialNumber(intent))
+    }
+
+    @Test
+    fun defaultDialerDeclaresEmptyDialAndInCallService() {
+        val dial = android.content.Intent(android.content.Intent.ACTION_DIAL).setPackage(app.packageName)
+        val resolved = app.packageManager.queryIntentActivities(dial, PackageManager.MATCH_DEFAULT_ONLY)
+        assertTrue(resolved.any { it.activityInfo.name == MainActivity::class.java.name })
+
+        val service = android.content.Intent("android.telecom.InCallService").setPackage(app.packageName)
+        val services = app.packageManager.queryIntentServices(service, PackageManager.GET_META_DATA)
+        assertTrue(services.any { it.serviceInfo.name == "com.doorvaani.telecom.DoorVaaniInCallService" })
     }
 }

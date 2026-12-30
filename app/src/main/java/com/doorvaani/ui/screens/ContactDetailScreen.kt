@@ -40,6 +40,7 @@ fun ContactDetailScreen(
     var deviceEpoch by remember { mutableIntStateOf(0) }
     LaunchedEffect(contactId) {
         FakeContactRepository.refreshDeviceContacts(context)
+        FakeRecentsRepository.refreshFromDevice(context)
         deviceEpoch++
     }
     val contact = remember(contactId, contacts, deviceEpoch) {

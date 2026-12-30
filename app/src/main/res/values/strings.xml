@@ -175,4 +175,6 @@
     <string name="originos_battery">Open battery settings</string>
     <string name="originos_app_permissions">Open app permissions</string>
     <string name="vault_playback_ready">Playback ready for %1$s (%2$d s). Audio stays in memory only and is not shown on screen.</string>
+    <string name="set_default_phone">Set DoorVaani as default Phone app</string>
+    <string name="refresh_phone_data">Refresh contacts, call history, and recordings</string>
 </resources>
