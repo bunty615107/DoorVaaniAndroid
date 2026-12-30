@@ -154,9 +154,6 @@ fun ContactsScreen(
                             // Production real call + permission at screen scope (has context + helper)
                             HapticsHelper.actionConfirm(haptic)
                             onCallContact(contact)
-                            permissionHelper.requestCallPermission { granted ->
-                                com.doorvaani.platform.CallIntents.place(context, contact.phone, granted)
-                            }
                         },
                         onMessage = {
                             HapticsHelper.toggle(haptic)

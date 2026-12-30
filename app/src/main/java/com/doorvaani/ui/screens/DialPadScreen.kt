@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -24,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doorvaani.R
 import com.doorvaani.domain.repository.FakeContactRepository
-import com.doorvaani.platform.rememberPermissionHelper
 import com.doorvaani.ui.components.MandalaBackground
 import com.doorvaani.ui.theme.DoorVaaniSpacing
 import com.doorvaani.ui.theme.LocalDoorVaaniTheme
@@ -59,8 +57,6 @@ fun DialPadScreen(
     }
     val haptic = LocalHapticFeedback.current
     val isSangam = LocalDoorVaaniTheme.current == "Sangam"
-    val context = LocalContext.current
-    val permissionHelper = rememberPermissionHelper()
     val backspaceDesc = stringResource(R.string.backspace)
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -173,9 +169,6 @@ fun DialPadScreen(
                             // We still invoke onCall(...) so our beautiful ActiveCallScreen + state machine + optional recording UI runs alongside.
                             // Drive the in-app call UI immediately; system dial runs when CALL_PHONE is granted.
                             onCall(currentNumber)
-                            permissionHelper.requestCallPermission { granted ->
-                                com.doorvaani.platform.CallIntents.place(context, currentNumber, granted)
-                            }
                         }
                     },
                     containerColor = MaterialTheme.colorScheme.primaryContainer,

@@ -22,7 +22,7 @@ class SimpleHomeViewModel(
     private val _prefs = MutableStateFlow(prefsRepo.current())
     val prefs: StateFlow<UserPreferences> = _prefs.asStateFlow()
 
-    private val _recentCalls = MutableStateFlow(FakeRecentsRepository.getRecentCalls(20))
+    private val _recentCalls = MutableStateFlow(FakeRecentsRepository.getRecentCalls(200))
     val recentCalls: StateFlow<List<RecentCall>> = _recentCalls.asStateFlow()
 
     private val _weeklyFlow = MutableStateFlow(FakeRecentsRepository.getWeeklyFlowCount())
@@ -34,7 +34,7 @@ class SimpleHomeViewModel(
         }
         viewModelScope.launch {
             FakeRecentsRepository.recents.collect {
-                _recentCalls.value = FakeRecentsRepository.getRecentCalls(20)
+                _recentCalls.value = FakeRecentsRepository.getRecentCalls(200)
                 _weeklyFlow.value = FakeRecentsRepository.getWeeklyFlowCount()
             }
         }

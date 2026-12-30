@@ -50,17 +50,12 @@ object RecordingCoordinator {
                 MediaRecorder()
             }
 
-            recorder.apply {
-                setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioEncodingBitRate(128 * 1000)
-                setAudioSamplingRate(44100)
-                setOutputFile(temp.absolutePath)
-                prepare()
-                start()
+            val started = startWithBestSource(recorder, temp)
+            if (started) {
+                mediaRecorder = recorder
+            } else {
+                recorder.release()
             }
-            mediaRecorder = recorder
         } catch (e: Exception) {
             recordingActiveForCall = number
             android.util.Log.e("RecordingCoordinator", "Failed to start real recorder: ${e.message}")
@@ -150,5 +145,38 @@ object RecordingCoordinator {
         recordingActiveForCall = null
         currentContext = null
         captureStopped = false
+    }
+
+    /**
+     * Vivo / OriginOS often allows VOICE_CALL only for the default Phone app.
+     * Fall back through communication and mic sources when the OEM blocks uplink capture.
+     */
+    private fun startWithBestSource(recorder: MediaRecorder, temp: File): Boolean {
+        val sources = intArrayOf(
+            MediaRecorder.AudioSource.VOICE_CALL,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
+            MediaRecorder.AudioSource.MIC,
+            MediaRecorder.AudioSource.VOICE_RECOGNITION
+        )
+        for (source in sources) {
+            try {
+                recorder.reset()
+                recorder.setAudioSource(source)
+                recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                recorder.setAudioEncodingBitRate(128 * 1000)
+                recorder.setAudioSamplingRate(44100)
+                recorder.setOutputFile(temp.absolutePath)
+                recorder.prepare()
+                recorder.start()
+                return true
+            } catch (_: Exception) {
+                try {
+                    recorder.reset()
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return false
     }
 }

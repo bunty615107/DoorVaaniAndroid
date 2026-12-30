@@ -6,11 +6,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.doorvaani.R
 import com.doorvaani.domain.model.Contact
 import com.doorvaani.domain.repository.FakeContactRepository
+import com.doorvaani.platform.DeviceContactsWriter
 import com.doorvaani.ui.components.ArchitecturalCard
 import com.doorvaani.utils.PhoneNumbers
 
@@ -27,6 +29,7 @@ fun AddContactScreen(
     var notes by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val invalidMessage = stringResource(R.string.invalid_contact)
+    val context = LocalContext.current
 
     Column(
         modifier = modifier
@@ -55,7 +58,8 @@ fun AddContactScreen(
                     if (name.isBlank() || !PhoneNumbers.isValidForCall(phone)) {
                         error = invalidMessage
                     } else {
-                        val saved = FakeContactRepository.addContact(name, phone, role, notes)
+                        val deviceSaved = DeviceContactsWriter.save(context, name, phone, notes)
+                        val saved = deviceSaved ?: FakeContactRepository.addContact(name, phone, role, notes)
                         onSaved(saved)
                     }
                 },

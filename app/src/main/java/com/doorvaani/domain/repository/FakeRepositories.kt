@@ -7,6 +7,7 @@ import androidx.core.content.ContextCompat
 import com.doorvaani.domain.CallLogFormatter
 import com.doorvaani.domain.model.*
 import com.doorvaani.platform.EncryptedVaultStore
+import com.doorvaani.platform.TelecomRuntime
 import com.doorvaani.utils.PhoneNumbers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,29 +33,45 @@ object FakeContactRepository {
     val contacts: Flow<List<Contact>> = _contacts.asStateFlow()
     @Volatile
     private var deviceContacts: List<Contact> = emptyList()
+    @Volatile
+    private var deviceAddressBookActive = false
+    private val localAdded = mutableListOf<Contact>()
 
-    fun getAllContacts(): List<Contact> = mergeContacts(_contacts.value, deviceContacts)
+    fun getAllContacts(): List<Contact> = visibleContacts()
 
     fun getById(id: String): Contact? =
-        _contacts.value.firstOrNull { it.id == id } ?: deviceContacts.firstOrNull { it.id == id }
+        visibleContacts().firstOrNull { it.id == id }
+            ?: _contacts.value.firstOrNull { it.id == id }
+            ?: deviceContacts.firstOrNull { it.id == id }
 
     fun refreshDeviceContacts(context: Context?) {
-        deviceContacts = loadDeviceContacts(context)
+        val loaded = loadDeviceContacts(context)
+        deviceContacts = loaded
+        val granted = context != null && ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted && !TelecomRuntime.isRobolectric()) {
+            deviceAddressBookActive = true
+        }
+        publishContacts()
     }
 
     fun cacheDeviceContactsForTesting(contacts: List<Contact>) {
         deviceContacts = contacts
+        publishContacts()
     }
 
     fun findByPhone(phone: String): Contact? =
-        _contacts.value.firstOrNull { PhoneNumbers.matches(it.phone, phone) }
+        visibleContacts().firstOrNull { PhoneNumbers.matches(it.phone, phone) }
+            ?: _contacts.value.firstOrNull { PhoneNumbers.matches(it.phone, phone) }
             ?: deviceContacts.firstOrNull { PhoneNumbers.matches(it.phone, phone) }
 
     fun searchContacts(query: String, context: Context? = null): List<Contact> {
         if (context != null) {
             refreshDeviceContacts(context)
         }
-        val merged = mergeContacts(_contacts.value, deviceContacts)
+        val merged = visibleContacts()
         if (query.isBlank()) return merged
         val q = query.trim().lowercase()
         val digits = PhoneNumbers.digitsOnly(query)
@@ -80,25 +97,49 @@ object FakeContactRepository {
             avatarColorSeed = _contacts.value.size % 6,
             notes = notes.trim()
         )
-        _contacts.value = _contacts.value + contact
+        localAdded += contact
+        publishContacts()
         return contact
     }
 
     fun updateContact(updated: Contact) {
+        val localIndex = localAdded.indexOfFirst { it.id == updated.id }
+        if (localIndex >= 0) localAdded[localIndex] = updated
         _contacts.value = _contacts.value.map { if (it.id == updated.id) updated else it }
+        deviceContacts = deviceContacts.map { if (it.id == updated.id) updated else it }
+        publishContacts()
     }
 
     fun toggleFavorite(id: String) {
-        _contacts.value = _contacts.value.map {
-            if (it.id == id) it.copy(isFavorite = !it.isFavorite) else it
-        }
+        fun flip(contact: Contact) = if (contact.id == id) contact.copy(isFavorite = !contact.isFavorite) else contact
+        localAdded.replaceAll(::flip)
+        deviceContacts = deviceContacts.map(::flip)
+        _contacts.value = _contacts.value.map(::flip)
+        publishContacts()
     }
 
-    fun favorites(): List<Contact> = _contacts.value.filter { it.isFavorite }
+    fun favorites(): List<Contact> = visibleContacts().filter { it.isFavorite }
 
     fun resetForTesting() {
         _contacts.value = seedContacts
         deviceContacts = emptyList()
+        deviceAddressBookActive = false
+        localAdded.clear()
+    }
+
+    private fun visibleContacts(): List<Contact> {
+        return if (deviceAddressBookActive) {
+            mergeContacts(localAdded, deviceContacts)
+        } else {
+            mergeContacts(_contacts.value.filter { seed -> localAdded.none { it.id == seed.id } } + localAdded, deviceContacts)
+                .let { merged ->
+                    if (merged.isEmpty()) seedContacts else merged
+                }
+        }
+    }
+
+    private fun publishContacts() {
+        _contacts.value = visibleContacts()
     }
 
     private fun mergeContacts(local: List<Contact>, device: List<Contact>): List<Contact> {
@@ -194,6 +235,16 @@ object FakeRecentsRepository {
 
     private val _recents = MutableStateFlow(seedRecents)
     val recents: Flow<List<RecentCall>> = _recents.asStateFlow()
+    @Volatile
+    private var deviceCallLogActive = false
+
+    fun refreshFromDevice(context: Context?) {
+        if (context == null) return
+        val loaded = com.doorvaani.platform.DeviceCallLog.load(context) ?: return
+        if (com.doorvaani.platform.TelecomRuntime.isRobolectric()) return
+        deviceCallLogActive = true
+        _recents.value = loaded
+    }
 
     fun getRecentCalls(limit: Int = 10, filter: RecentsFilter = RecentsFilter.ALL): List<RecentCall> {
         return _recents.value
@@ -219,7 +270,9 @@ object FakeRecentsRepository {
             direction = direction,
             status = status
         )
-        _recents.value = listOf(recent) + _recents.value
+        if (!deviceCallLogActive) {
+            _recents.value = listOf(recent) + _recents.value
+        }
         return recent
     }
 
@@ -232,6 +285,7 @@ object FakeRecentsRepository {
 
     fun resetForTesting() {
         _recents.value = seedRecents
+        deviceCallLogActive = false
     }
 
     private fun matchesFilter(call: RecentCall, filter: RecentsFilter): Boolean = when (filter) {

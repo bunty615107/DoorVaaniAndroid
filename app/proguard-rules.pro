@@ -1,5 +1,6 @@
 # Compose and AndroidX ship consumer rules; keep only app entry points and persisted models.
 -keep class com.doorvaani.MainActivity { *; }
+-keep class com.doorvaani.telecom.** { *; }
 -keep class com.doorvaani.domain.model.** { *; }
 -keep class com.doorvaani.viewmodels.** { *; }
 

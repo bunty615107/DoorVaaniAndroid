@@ -17,12 +17,20 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.doorvaani.domain.model.CallState
 import com.doorvaani.domain.repository.FakeContactRepository
+import com.doorvaani.domain.repository.FakeRecentsRepository
 import com.doorvaani.domain.repository.FakeVaultRepository
+import com.doorvaani.platform.DefaultDialerRole
+import com.doorvaani.platform.TelecomRuntime
+import com.doorvaani.platform.VivoCallRecordingImporter
+import com.doorvaani.platform.rememberPermissionHelper
+import com.doorvaani.telecom.CallSession
 import com.doorvaani.ui.screens.*
 import com.doorvaani.utils.PhoneNumbers
 import com.doorvaani.viewmodels.CallViewModel
 import com.doorvaani.viewmodels.SimpleHomeViewModel
+import android.app.Activity
 
 /**
  * Root NavHost + Scaffold with BottomNav.
@@ -32,15 +40,29 @@ import com.doorvaani.viewmodels.SimpleHomeViewModel
 fun DoorVaaniNavHost(
     modifier: Modifier = Modifier,
     startInSplash: Boolean = true,
-    initialDialNumber: String = ""
+    initialDialNumber: String = "",
+    incomingNumber: String = "",
+    showInCall: Boolean = false
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val context = LocalContext.current
+    val permissionHelper = rememberPermissionHelper()
+    val session by CallSession.snapshot.collectAsState()
 
     LaunchedEffect(Unit) {
         FakeVaultRepository.initWithContext(context)
+        permissionHelper.requestDialerPermissions {
+            FakeContactRepository.refreshDeviceContacts(context)
+            FakeRecentsRepository.refreshFromDevice(context)
+            VivoCallRecordingImporter.importAvailable(context)
+        }
+        (context as? Activity)?.let { activity ->
+            if (TelecomRuntime.useRealCalls(context) && !DefaultDialerRole.isHeld(context)) {
+                DefaultDialerRole.request(activity)
+            }
+        }
     }
 
     val callViewModel: CallViewModel = viewModel()
@@ -52,9 +74,47 @@ fun DoorVaaniNavHost(
 
     val showBottomNav = !DoorVaaniDestination.hidesBottomNav(currentDestination?.route)
 
+    LaunchedEffect(incomingNumber, session.ringing, session.callState, showInCall) {
+        val ringingNumber = when {
+            incomingNumber.isNotBlank() -> incomingNumber
+            session.ringing -> CallSession.currentNumber()
+            else -> ""
+        }
+        if (ringingNumber.isNotBlank() && (session.ringing || incomingNumber.isNotBlank())) {
+            callViewModel.bindIncomingFromTelecom(ringingNumber, context)
+            navController.navigate(DoorVaaniDestination.IncomingCall.createRoute(ringingNumber)) {
+                launchSingleTop = true
+            }
+        } else if (showInCall || session.callState is CallState.Active || session.callState is CallState.Dialing) {
+            val number = CallSession.currentNumber().ifBlank {
+                (session.callState as? CallState.Active)?.number
+                    ?: (session.callState as? CallState.Dialing)?.number
+                    ?: ""
+            }
+            if (number.isNotBlank()) {
+                navController.navigate(DoorVaaniDestination.ActiveCall.createRoute(number)) {
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+
     fun placeCall(number: String) {
-        callViewModel.startCall(number, context)
-        navController.navigate(DoorVaaniDestination.ActiveCall.createRoute(number))
+        permissionHelper.requestCallPermission { granted ->
+            if (!granted) {
+                com.doorvaani.platform.CallIntents.place(context, number, false)
+                return@requestCallPermission
+            }
+            val real = TelecomRuntime.useRealCalls(context)
+            val ownsInCallUi = real && DefaultDialerRole.isHeld(context)
+            if (real && !ownsInCallUi) {
+                // System Phone / Vivo dialer shows the live in-call UI until DoorVaani is default.
+                com.doorvaani.platform.CallIntents.place(context, number, true)
+                return@requestCallPermission
+            }
+            callViewModel.startCall(number, context)
+            navController.navigate(DoorVaaniDestination.ActiveCall.createRoute(number))
+        }
     }
 
     fun openSms(phone: String) {

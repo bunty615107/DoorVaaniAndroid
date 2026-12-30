@@ -4,8 +4,11 @@ Native Android app (Kotlin + Jetpack Compose) implementing the DoorVaani PRD wit
 
 Targeted at Android 17 / API 37 for Vivo X200T on OriginOS 7, with Google Play target-SDK, permission, backup, and cleartext requirements.
 
-## Features (Phases 1-3 complete as prototype)
-- Full call experience (simulated): DialPad with T9 suggestions, Incoming, Active Call with 8-hex controls, in-call keypad, Bluetooth route, add/merge conference stubs, PulseRing.
+## Features
+- Real Phone role: default-dialer `InCallService`, Telecom `placeCall`, incoming/ongoing call UI, and device call controls.
+- Device data: saved contacts from the address book, full call history from `CallLog`, and import of Vivo/OriginOS call recordings from `Record/Call`.
+- Call recording during a live call, trying `VOICE_CALL` first and falling back when OriginOS blocks uplink capture.
+- DialPad with T9 suggestions, Incoming, Active Call with 8-hex controls, in-call keypad, Bluetooth route, add/merge conference, PulseRing.
 - Recents list with missed/incoming/outgoing filters, live updates after each call, and weekly flow counted from completed calls.
 - Contacts: search, add, detail, favorite, call, and SMS.
 - Local-first E2EE Knowledge Vault with date-grouped records, Secure/Internal badges, playback, delete, backup/restore from the last encrypted snapshot, journal export.
@@ -67,7 +70,9 @@ APK location:
   - Change device language to Hindi for full localization.
 
 ## Notes
-- This is a high-fidelity prototype. Real telephony, audio recording, and on-device ML are stubbed for demo (per PRD phases).
+- On the Vivo X200T, set DoorVaani as the default Phone app and grant Phone, Contacts, Call logs, Microphone, and Music/audio permissions so history, contacts, and recordings load.
+- Global OriginOS builds may ship Google Phone (`com.google.android.dialer`) beside the Vivo dialer (`com.android.dialer` / `com.vivo.dialer`). DoorVaani queries both.
+- JVM tests keep the simulated call timer. A real handset places live Telecom calls.
 - All UI matches Stitch goldens + DESIGN.md tokens (8px rhythm, ArchitecturalCard, shaders, hex controls, etc.).
 - See `implementation-notes.md` (in parent folder) for full history, fidelity notes, and Phase details.
 
