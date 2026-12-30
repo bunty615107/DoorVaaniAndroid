@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Include specific files or rules for full backup if needed -->
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="vault/" />
+    <exclude domain="database" path="." />
 </full-backup-content>

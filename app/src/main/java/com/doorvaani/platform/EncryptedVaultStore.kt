@@ -1,9 +1,9 @@
 package com.doorvaani.platform
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -55,9 +55,12 @@ object EncryptedVaultStore {
                 .build()
             keyGenerator.init(spec)
             keyGenerator.generateKey()
-        } catch (_: Exception) {
-            // Robolectric and a few devices lack AndroidKeyStore. Keep a process-local AES key
-            // so vault encrypt/decrypt still works instead of crashing the archive flow.
+        } catch (error: Exception) {
+            // Process-local AES is only for Robolectric, which has no AndroidKeyStore.
+            // Production devices must keep the master key in the hardware-backed keystore.
+            if (!isRobolectricRuntime()) {
+                throw error
+            }
             fallbackKey ?: synchronized(this) {
                 fallbackKey ?: KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also {
                     fallbackKey = it
@@ -103,7 +106,7 @@ object EncryptedVaultStore {
         }
         val plain = (stubContent + "\nID=$recordId\nTS=${System.currentTimeMillis()}").toByteArray(Charsets.UTF_8)
         val enc = encrypt(plain)
-        file.writeBytes(enc)
+        writeAtomically(file, enc)
         return "vault/$recordId.enc"
     }
 
@@ -123,7 +126,7 @@ object EncryptedVaultStore {
             if (!audioFile.exists()) return saveEncryptedRecording(context, recordId)
             val plainBytes = audioFile.readBytes()
             val enc = encrypt(plainBytes)
-            encFile.writeBytes(enc)
+            writeAtomically(encFile, enc)
             "vault/$recordId.enc"
         } catch (e: Exception) {
             // Fallback: at least don't lose the record
@@ -170,7 +173,7 @@ object EncryptedVaultStore {
     fun saveBackupSnapshot(context: Context, records: List<com.doorvaani.domain.model.VaultRecord>) {
         val dir = getVaultDir(context)
         val backup = File(dir, BACKUP_FILE)
-        backup.writeBytes(encrypt(serializeIndex(records).toByteArray(Charsets.UTF_8)))
+        writeAtomically(backup, encrypt(serializeIndex(records).toByteArray(Charsets.UTF_8)))
     }
 
     fun loadBackupSnapshot(context: Context): List<com.doorvaani.domain.model.VaultRecord> {
@@ -189,7 +192,26 @@ object EncryptedVaultStore {
         val dir = getVaultDir(context)
         val indexFile = File(dir, INDEX_FILE)
         val enc = encrypt(serializeIndex(records).toByteArray(Charsets.UTF_8))
-        indexFile.writeBytes(enc)
+        writeAtomically(indexFile, enc)
+    }
+
+    private fun writeAtomically(target: File, bytes: ByteArray) {
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        temp.writeBytes(bytes)
+        if (target.exists() && !target.delete()) {
+            temp.delete()
+            throw IllegalStateException("Unable to replace ${target.name}")
+        }
+        if (!temp.renameTo(target)) {
+            temp.copyTo(target, overwrite = true)
+            temp.delete()
+        }
+    }
+
+    private fun isRobolectricRuntime(): Boolean {
+        val fingerprint = Build.FINGERPRINT.orEmpty()
+        return fingerprint.contains("robolectric", ignoreCase = true) ||
+            System.getProperty("robolectric.offline") != null
     }
 
     /** Load index (decrypt) or empty. */

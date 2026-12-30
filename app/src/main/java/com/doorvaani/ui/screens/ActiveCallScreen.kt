@@ -3,6 +3,8 @@ package com.doorvaani.ui.screens
 import android.Manifest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.*
@@ -21,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doorvaani.R
 import com.doorvaani.domain.model.CallState
+import com.doorvaani.platform.SecureFlagEffect
 import com.doorvaani.platform.rememberPermissionHelper
 import com.doorvaani.ui.components.HexButton
 import com.doorvaani.ui.components.PulseRing
@@ -77,6 +80,7 @@ fun ActiveCallScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val permissionHelper = rememberPermissionHelper()
+    SecureFlagEffect()
 
     // Live duration timer (driven by Active state startTime; matches golden live clock)
     var duration by remember { mutableStateOf(0) }
@@ -128,7 +132,10 @@ fun ActiveCallScreen(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 20.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
         ) {
             Spacer(Modifier.height(48.dp))
 
@@ -263,9 +270,6 @@ fun ActiveCallScreen(
                             if (!isRecording) {
                                 permissionHelper.requestRecordPermission { granted ->
                                     if (granted) {
-                                        onToggleRecord()
-                                    } else {
-                                        // Still allow UI toggle for demo feel; real capture skipped (graceful)
                                         onToggleRecord()
                                     }
                                 }

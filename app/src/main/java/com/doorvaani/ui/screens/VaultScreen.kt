@@ -26,6 +26,7 @@ import com.doorvaani.domain.model.RecordingSource
 import com.doorvaani.domain.model.SecurityLevel
 import com.doorvaani.domain.model.VaultRecord
 import com.doorvaani.domain.repository.FakeVaultRepository
+import com.doorvaani.platform.SecureFlagEffect
 import com.doorvaani.ui.components.ArchitecturalCard
 import com.doorvaani.ui.components.ShaderBackground
 import com.doorvaani.ui.theme.LocalDoorVaaniTheme
@@ -61,6 +62,7 @@ fun VaultScreen(
 ) {
     val isSangam = LocalDoorVaaniTheme.current == "Sangam"
     val context = LocalContext.current
+    SecureFlagEffect()
 
     // Init repo with context (triggers load from encrypted index or seed + write stubs via Keystore)
     LaunchedEffect(Unit) {
@@ -237,10 +239,12 @@ fun VaultScreen(
                             record = record,
                             isSangam = isSangam,
                             onPlay = {
-                                val decryptedStub = FakeVaultRepository.playRecord(record, context)
-                                val playMsg = "▶ Playback stub for ${record.displayName} (${record.durationSeconds}s).\n" +
-                                        "Biometric authentication + Keystore key unlock would be required here (per PRD §6 privacy + call_recording_center goldens).\n" +
-                                        "Decrypted content (in-mem only): $decryptedStub"
+                                FakeVaultRepository.playRecord(record, context)
+                                val playMsg = context.getString(
+                                    R.string.vault_playback_ready,
+                                    record.displayName,
+                                    record.durationSeconds
+                                )
                                 lastPlayMessage = playMsg
                                 Toast.makeText(context, "Play: ${record.displayName} (biometric stub)", Toast.LENGTH_SHORT).show()
                             },

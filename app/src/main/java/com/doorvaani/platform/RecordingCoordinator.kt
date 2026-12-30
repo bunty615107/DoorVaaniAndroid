@@ -1,8 +1,11 @@
 package com.doorvaani.platform
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.MediaRecorder
 import android.os.Build
+import androidx.core.content.ContextCompat
 import com.doorvaani.domain.InsightGenerator
 import com.doorvaani.domain.model.*
 import com.doorvaani.domain.repository.FakeContactRepository
@@ -23,6 +26,14 @@ object RecordingCoordinator {
 
     fun startRecording(number: String, context: Context?) {
         if (context == null) return
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            recordingActiveForCall = null
+            return
+        }
         recordingActiveForCall = number
         currentContext = context.applicationContext
         captureStopped = false

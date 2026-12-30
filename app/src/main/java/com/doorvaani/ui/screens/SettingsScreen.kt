@@ -205,10 +205,28 @@ fun SettingsScreen(
         ) {
             Text(stringResource(R.string.app_info), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(4.dp))
-            Text("Scale & Ecosystem (cloud E2EE • federation • premium AI)", style = MaterialTheme.typography.bodyMedium, color = onSurfaceVariant)
-            Text("Native Compose • Encrypted Vault (Keystore AES-256) • RecordingCoordinator + SyncCoordinator (opt-in zero-trust)", style = MaterialTheme.typography.bodySmall, color = onSurfaceVariant)
+            Text(stringResource(R.string.app_info_summary), style = MaterialTheme.typography.bodyMedium, color = onSurfaceVariant)
+            Text(stringResource(R.string.app_info_stack), style = MaterialTheme.typography.bodySmall, color = onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            Text("Localization: Hindi (values-hi) foundation added. All new strings resource-backed for full i18n.", style = MaterialTheme.typography.labelSmall, color = onSurfaceVariant)
+            Text(stringResource(R.string.privacy_summary), style = MaterialTheme.typography.bodySmall, color = onSurfaceVariant)
+            Spacer(Modifier.height(12.dp))
+            Text(stringResource(R.string.originos_background_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.originos_background_desc), style = MaterialTheme.typography.bodySmall, color = onSurfaceVariant)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { com.doorvaani.platform.OriginOsCompat.openAutostartSettings(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.originos_autostart)) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { com.doorvaani.platform.OriginOsCompat.openBatterySettings(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.originos_battery)) }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { com.doorvaani.platform.OriginOsCompat.openAppDetails(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.originos_app_permissions)) }
         }
 
         Spacer(Modifier.height(12.dp))

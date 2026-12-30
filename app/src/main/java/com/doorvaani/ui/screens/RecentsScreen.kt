@@ -70,7 +70,10 @@ fun RecentsScreen(
                 Text(stringResource(R.string.no_recents))
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 items(filtered, key = { it.id }) { recent ->
                     ArchitecturalCard(
                         modifier = Modifier.fillMaxWidth(),

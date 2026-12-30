@@ -39,7 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp")
+@Config(sdk = [37], qualifiers = "w411dp-h891dp")
 class ComposeUiFunctionalTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -116,6 +116,7 @@ class ComposeUiFunctionalTest {
         composeRule.onNodeWithText("Knowledge Vault").performScrollTo().performClick()
         assertTrue(vault)
         assertTrue(!sangam)
+        composeRule.onNodeWithText("Open Autostart settings").performScrollTo().assertIsDisplayed()
     }
 
     @Test

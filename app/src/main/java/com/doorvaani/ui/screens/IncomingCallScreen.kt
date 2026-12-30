@@ -2,6 +2,8 @@ package com.doorvaani.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -15,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.doorvaani.R
+import com.doorvaani.platform.SecureFlagEffect
 import com.doorvaani.ui.components.PulseRing
 import com.doorvaani.ui.components.ShaderBackground
 import com.doorvaani.ui.theme.LocalDoorVaaniTheme
@@ -44,6 +47,7 @@ fun IncomingCallScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val isSangam = LocalDoorVaaniTheme.current == "Sangam"
+    SecureFlagEffect()
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -65,7 +69,10 @@ fun IncomingCallScreen(
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
         ) {
             Spacer(Modifier.height(60.dp))
 

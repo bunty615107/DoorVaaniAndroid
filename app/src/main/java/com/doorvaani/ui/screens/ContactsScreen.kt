@@ -1,7 +1,5 @@
 package com.doorvaani.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -57,13 +55,22 @@ fun ContactsScreen(
     var searchQuery by remember { mutableStateOf("") }
 
     val storedContacts by FakeContactRepository.contacts.collectAsState(initial = FakeContactRepository.getAllContacts())
-    val contacts = remember(searchQuery, context, storedContacts) {
+    var contactsEpoch by remember { mutableIntStateOf(0) }
+    val contacts = remember(searchQuery, context, storedContacts, contactsEpoch) {
         FakeContactRepository.searchContacts(searchQuery, context)
     }
 
     LaunchedEffect(Unit) {
         if (!permissionHelper.hasContactsPermission()) {
-            permissionHelper.requestContactsPermission { }
+            permissionHelper.requestContactsPermission { granted ->
+                if (granted) {
+                    FakeContactRepository.refreshDeviceContacts(context)
+                    contactsEpoch++
+                }
+            }
+        } else {
+            FakeContactRepository.refreshDeviceContacts(context)
+            contactsEpoch++
         }
     }
 
@@ -80,7 +87,7 @@ fun ContactsScreen(
             modifier = modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
-                .padding(top = 12.dp, bottom = 80.dp) // space for bottom nav
+                .padding(top = 12.dp, bottom = 12.dp)
         ) {
             // Header
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -148,14 +155,7 @@ fun ContactsScreen(
                             HapticsHelper.actionConfirm(haptic)
                             onCallContact(contact)
                             permissionHelper.requestCallPermission { granted ->
-                                if (granted) {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_CALL).apply {
-                                            data = Uri.parse("tel:${Uri.encode(contact.phone)}")
-                                        }
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {}
-                                }
+                                com.doorvaani.platform.CallIntents.place(context, contact.phone, granted)
                             }
                         },
                         onMessage = {

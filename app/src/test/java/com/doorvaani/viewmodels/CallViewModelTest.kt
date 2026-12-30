@@ -19,7 +19,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [37])
 class CallViewModelTest {
     private lateinit var app: Application
     private lateinit var vm: CallViewModel

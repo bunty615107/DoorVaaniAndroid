@@ -164,4 +164,15 @@
     <string name="weekly_flow_insights">Weekly flow insights</string>
     <string name="call_button">CALL</string>
     <string name="backspace">Backspace</string>
+
+    <!-- OriginOS 7 / Play compliance -->
+    <string name="app_info_summary">Target SDK 37 for Android 17 and OriginOS 7. Local-first vault, runtime permissions, and edge-to-edge layout.</string>
+    <string name="app_info_stack">Native Compose • Encrypted Vault (Keystore AES-256) • Recording starts only after microphone permission.</string>
+    <string name="privacy_summary">Contacts, microphone, and call placement stay on this device. Vault files are excluded from backup. Playback never shows decrypted audio on screen.</string>
+    <string name="originos_background_title">OriginOS background access</string>
+    <string name="originos_background_desc">OriginOS 7 keeps Autostart off until you allow it. Use these screens to permit DoorVaani if calls or recordings stop in the background.</string>
+    <string name="originos_autostart">Open Autostart settings</string>
+    <string name="originos_battery">Open battery settings</string>
+    <string name="originos_app_permissions">Open app permissions</string>
+    <string name="vault_playback_ready">Playback ready for %1$s (%2$d s). Audio stays in memory only and is not shown on screen.</string>
 </resources>
