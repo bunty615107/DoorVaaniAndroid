@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.doorvaani.R
 import com.doorvaani.domain.repository.FakeContactRepository
@@ -34,8 +35,16 @@ fun ContactDetailScreen(
     modifier: Modifier = Modifier
 ) {
     val isSangam = LocalDoorVaaniTheme.current == "Sangam"
+    val context = LocalContext.current
     val contacts by FakeContactRepository.contacts.collectAsState(initial = FakeContactRepository.getAllContacts())
-    val contact = contacts.firstOrNull { it.id == contactId } ?: FakeContactRepository.getById(contactId)
+    var deviceEpoch by remember { mutableIntStateOf(0) }
+    LaunchedEffect(contactId) {
+        FakeContactRepository.refreshDeviceContacts(context)
+        deviceEpoch++
+    }
+    val contact = remember(contactId, contacts, deviceEpoch) {
+        contacts.firstOrNull { it.id == contactId } ?: FakeContactRepository.getById(contactId)
+    }
     val recents = FakeRecentsRepository.getRecentCalls(50).filter {
         contact != null && PhoneNumbers.matches(it.phone, contact.phone)
     }

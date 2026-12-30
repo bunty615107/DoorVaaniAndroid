@@ -30,17 +30,30 @@ object FakeContactRepository {
 
     private val _contacts = MutableStateFlow(seedContacts)
     val contacts: Flow<List<Contact>> = _contacts.asStateFlow()
+    @Volatile
+    private var deviceContacts: List<Contact> = emptyList()
 
-    fun getAllContacts(): List<Contact> = _contacts.value.toList()
+    fun getAllContacts(): List<Contact> = mergeContacts(_contacts.value, deviceContacts)
 
-    fun getById(id: String): Contact? = _contacts.value.firstOrNull { it.id == id }
+    fun getById(id: String): Contact? =
+        _contacts.value.firstOrNull { it.id == id } ?: deviceContacts.firstOrNull { it.id == id }
+
+    fun refreshDeviceContacts(context: Context?) {
+        deviceContacts = loadDeviceContacts(context)
+    }
+
+    fun cacheDeviceContactsForTesting(contacts: List<Contact>) {
+        deviceContacts = contacts
+    }
 
     fun findByPhone(phone: String): Contact? =
         _contacts.value.firstOrNull { PhoneNumbers.matches(it.phone, phone) }
 
     fun searchContacts(query: String, context: Context? = null): List<Contact> {
-        val realContacts = loadDeviceContacts(context)
-        val merged = mergeContacts(_contacts.value, realContacts)
+        if (context != null) {
+            refreshDeviceContacts(context)
+        }
+        val merged = mergeContacts(_contacts.value, deviceContacts)
         if (query.isBlank()) return merged
         val q = query.trim().lowercase()
         val digits = PhoneNumbers.digitsOnly(query)
@@ -84,6 +97,7 @@ object FakeContactRepository {
 
     fun resetForTesting() {
         _contacts.value = seedContacts
+        deviceContacts = emptyList()
     }
 
     private fun mergeContacts(local: List<Contact>, device: List<Contact>): List<Contact> {
@@ -106,20 +120,25 @@ object FakeContactRepository {
             val cursor = context.contentResolver.query(
                 ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
                 arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                     ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
                     ContactsContract.CommonDataKinds.Phone.NUMBER
                 ),
-                null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+                null,
+                null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
             )
             cursor?.use {
+                val idIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
                 val nameIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
                 val numIdx = it.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
                 while (it.moveToNext()) {
                     val name = it.getString(nameIdx) ?: "Unknown"
                     val phone = it.getString(numIdx) ?: ""
+                    val contactId = if (idIdx >= 0) it.getLong(idIdx) else real.size.toLong()
                     if (phone.isNotBlank()) {
                         real += Contact(
-                            id = "real_${PhoneNumbers.digitsOnly(phone).ifBlank { real.size.toString() }}",
+                            id = "real_${contactId}_${PhoneNumbers.digitsOnly(phone).ifBlank { real.size.toString() }}",
                             name = name,
                             phone = phone,
                             role = "Contact",

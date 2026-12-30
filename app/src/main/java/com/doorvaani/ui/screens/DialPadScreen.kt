@@ -1,14 +1,12 @@
 package com.doorvaani.ui.screens
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -75,6 +73,7 @@ fun DialPadScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -102,8 +101,8 @@ fun DialPadScreen(
             }
 
             if (suggestions.isNotEmpty()) {
-                LazyColumn(modifier = Modifier.heightIn(max = 96.dp).fillMaxWidth()) {
-                    items(suggestions, key = { it.id }) { contact ->
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    suggestions.forEach { contact ->
                         TextButton(onClick = { currentNumber = PhoneNumbers.sanitize(contact.phone).ifBlank { contact.phone } }) {
                             Text("${contact.name} • ${PhoneFormatter.format(contact.phone)}")
                         }
@@ -175,16 +174,7 @@ fun DialPadScreen(
                             // Drive the in-app call UI immediately; system dial runs when CALL_PHONE is granted.
                             onCall(currentNumber)
                             permissionHelper.requestCallPermission { granted ->
-                                if (granted) {
-                                    try {
-                                        val intent = Intent(Intent.ACTION_CALL).apply {
-                                            data = Uri.parse("tel:${Uri.encode(currentNumber)}")
-                                        }
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {
-                                        // Fallback (no dialer or permission edge): in-app flow already started
-                                    }
-                                }
+                                com.doorvaani.platform.CallIntents.place(context, currentNumber, granted)
                             }
                         }
                     },

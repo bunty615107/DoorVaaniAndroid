@@ -2,6 +2,8 @@
 
 Native Android app (Kotlin + Jetpack Compose) implementing the DoorVaani PRD with high fidelity to Stitch goldens.
 
+Targeted at Android 17 / API 37 for Vivo X200T on OriginOS 7, with Google Play target-SDK, permission, backup, and cleartext requirements.
+
 ## Features (Phases 1-3 complete as prototype)
 - Full call experience (simulated): DialPad with T9 suggestions, Incoming, Active Call with 8-hex controls, in-call keypad, Bluetooth route, add/merge conference stubs, PulseRing.
 - Recents list with missed/incoming/outgoing filters, live updates after each call, and weekly flow counted from completed calls.
@@ -45,11 +47,12 @@ APK location:
 `app\build\outputs\apk\debug\app-debug.apk`
 
 ## Run & Test
-- Install the APK on emulator or device (API 26+).
-- JVM tests (unit, repository API, vault integration, Robolectric UI):
+- Install the APK on emulator or device (API 26+, including Vivo X200T / OriginOS 7).
+- JVM tests (unit, repository API, vault integration, Robolectric UI, X200T layout):
   ```bash
   ./gradlew testDebugUnitTest
   ```
+- On OriginOS 7, allow Autostart and unrestricted battery use from Settings if background calls or recordings stop.
 - Instrumented UI tests on a device/emulator:
   ```bash
   ./gradlew connectedDebugAndroidTest

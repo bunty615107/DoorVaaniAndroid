@@ -1,6 +1,9 @@
 package com.doorvaani.viewmodels
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.doorvaani.domain.CallStateMachine
@@ -159,7 +162,12 @@ class CallViewModel : ViewModel() {
         appContext = context?.applicationContext ?: appContext
 
         if (!currentlyRecording) {
-            RecordingCoordinator.startRecording(CallStateMachine.numberOf(_callState.value).ifBlank { "unknown" }, context ?: appContext)
+            val ctx = context ?: appContext
+            if (ctx != null && !hasRecordPermission(ctx)) {
+                _isRecording.value = false
+                return
+            }
+            RecordingCoordinator.startRecording(CallStateMachine.numberOf(_callState.value).ifBlank { "unknown" }, ctx)
         } else {
             RecordingCoordinator.stopCapture()
         }
@@ -203,9 +211,17 @@ class CallViewModel : ViewModel() {
     private fun maybeAutoRecord(number: String, context: Context?) {
         val prefs = FakePreferencesRepository.current()
         val trusted = FakeContactRepository.findByPhone(number) != null
-        if (prefs.autoRecordTrusted && trusted) {
+        val ctx = context ?: appContext
+        if (prefs.autoRecordTrusted && trusted && ctx != null && hasRecordPermission(ctx)) {
             _isRecording.value = true
-            RecordingCoordinator.startRecording(number, context ?: appContext)
+            RecordingCoordinator.startRecording(number, ctx)
         }
+    }
+
+    private fun hasRecordPermission(context: Context): Boolean {
+        return ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
     }
 }

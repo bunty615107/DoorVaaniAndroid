@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doorvaani.R
 import com.doorvaani.domain.model.CallState
+import com.doorvaani.platform.SecureFlagEffect
 import com.doorvaani.platform.rememberPermissionHelper
 import com.doorvaani.ui.components.HexButton
 import com.doorvaani.ui.components.PulseRing
@@ -77,6 +78,7 @@ fun ActiveCallScreen(
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
     val permissionHelper = rememberPermissionHelper()
+    SecureFlagEffect()
 
     // Live duration timer (driven by Active state startTime; matches golden live clock)
     var duration by remember { mutableStateOf(0) }
@@ -263,9 +265,6 @@ fun ActiveCallScreen(
                             if (!isRecording) {
                                 permissionHelper.requestRecordPermission { granted ->
                                     if (granted) {
-                                        onToggleRecord()
-                                    } else {
-                                        // Still allow UI toggle for demo feel; real capture skipped (graceful)
                                         onToggleRecord()
                                     }
                                 }

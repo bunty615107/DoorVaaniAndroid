@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.doorvaani.R
+import com.doorvaani.platform.SecureFlagEffect
 import com.doorvaani.ui.components.PulseRing
 import com.doorvaani.ui.components.ShaderBackground
 import com.doorvaani.ui.theme.LocalDoorVaaniTheme
@@ -44,6 +45,7 @@ fun IncomingCallScreen(
 ) {
     val haptic = LocalHapticFeedback.current
     val isSangam = LocalDoorVaaniTheme.current == "Sangam"
+    SecureFlagEffect()
 
     Box(
         modifier = modifier.fillMaxSize(),

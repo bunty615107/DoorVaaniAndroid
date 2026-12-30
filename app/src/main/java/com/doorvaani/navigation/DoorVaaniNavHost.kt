@@ -2,7 +2,10 @@ package com.doorvaani.navigation
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -28,7 +31,8 @@ import com.doorvaani.viewmodels.SimpleHomeViewModel
 @Composable
 fun DoorVaaniNavHost(
     modifier: Modifier = Modifier,
-    startInSplash: Boolean = true
+    startInSplash: Boolean = true,
+    initialDialNumber: String = ""
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -64,6 +68,7 @@ fun DoorVaaniNavHost(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             if (showBottomNav) {
                 DoorVaaniBottomNavBar(
@@ -76,7 +81,11 @@ fun DoorVaaniNavHost(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = if (startInSplash) DoorVaaniDestination.Splash.route else DoorVaaniDestination.Home.route,
+            startDestination = when {
+                initialDialNumber.isNotBlank() -> DoorVaaniDestination.DialPad.createRoute(initialDialNumber)
+                startInSplash -> DoorVaaniDestination.Splash.route
+                else -> DoorVaaniDestination.Home.route
+            },
             modifier = modifier.padding(innerPadding)
         ) {
             composable(DoorVaaniDestination.Splash.route) {
@@ -218,6 +227,10 @@ fun DoorVaaniNavHost(
                 val conferenceLabel by callViewModel.conferenceLabel.collectAsState()
                 val contactName = FakeContactRepository.findByPhone(number)?.name
 
+                BackHandler {
+                    callViewModel.endCall()
+                    navController.popBackStack(DoorVaaniDestination.Home.route, false)
+                }
                 ActiveCallScreen(
                     number = number,
                     contactName = contactName,
@@ -253,6 +266,10 @@ fun DoorVaaniNavHost(
             ) { backStackEntry ->
                 val number = PhoneNumbers.decodeFromRoute(backStackEntry.arguments?.getString("number"))
                 val contact = FakeContactRepository.findByPhone(number)
+                BackHandler {
+                    callViewModel.declineIncoming(number)
+                    navController.popBackStack(DoorVaaniDestination.Home.route, false)
+                }
                 IncomingCallScreen(
                     number = number,
                     contactName = contact?.name ?: "Unknown",

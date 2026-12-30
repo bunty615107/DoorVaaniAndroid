@@ -2,4 +2,5 @@
 <resources>
     <color name="ic_launcher_background">#FF845400</color>
     <color name="ic_launcher_foreground">#FFFFFFFF</color>
+    <color name="doorvaani_window">#FFFFF8F3</color>
 </resources>

@@ -14,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import com.doorvaani.R
 
@@ -76,7 +75,7 @@ fun DoorVaaniBottomNavBar(
                     onTabSelected(destination)
                     navController.navigate(destination.route) {
                         // Pop up to start to avoid stack buildup on tab switches
-                        popUpTo(navController.graph.findStartDestination().id) {
+                        popUpTo(DoorVaaniDestination.Home.route) {
                             saveState = true
                         }
                         launchSingleTop = true

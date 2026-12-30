@@ -164,4 +164,13 @@
     <string name="weekly_flow_insights">साप्ताहिक प्रवाह अंतर्दृष्टि</string>
     <string name="call_button">कॉल</string>
     <string name="backspace">बैकस्पेस</string>
+
+    <string name="app_info_summary">Android 17 और OriginOS 7 के लिए टारगेट SDK 37। लोकल वॉल्ट, रनटाइम अनुमतियाँ और एज-टू-एज लेआउट।</string>
+    <string name="app_info_stack">नेटिव Compose • एन्क्रिप्टेड वॉल्ट (Keystore AES-256) • माइक्रोफ़ोन अनुमति के बाद ही रिकॉर्डिंग शुरू होती है।</string>
+    <string name="privacy_summary">संपर्क, माइक्रोफ़ोन और कॉल इसी डिवाइस पर रहते हैं। वॉल्ट फ़ाइलें बैकअप से बाहर हैं। प्लेबैक डिक्रिप्टेड ऑडियो स्क्रीन पर नहीं दिखाता।</string>
+    <string name="originos_background_title">OriginOS बैकग्राउंड एक्सेस</string>
+    <string name="originos_background_desc">OriginOS 7 पर ऑटोस्टार्ट तब तक बंद रहता है जब तक आप अनुमति न दें। कॉल या रिकॉर्डिंग रुकें तो इन स्क्रीन से दूरवाणी को अनुमति दें।</string>
+    <string name="originos_autostart">ऑटोस्टार्ट सेटिंग खोलें</string>
+    <string name="originos_battery">बैटरी सेटिंग खोलें</string>
+    <string name="originos_app_permissions">ऐप अनुमतियाँ खोलें</string>
 </resources>
